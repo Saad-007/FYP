@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import * as Icons from 'lucide-react'
-import { Mic, MicOff, Send, Trophy, User, Play, Loader2 } from 'lucide-react'
+import { Mic, Square, Send, Trophy, User, Play, Loader2, Sparkles, Lock, MessageSquare } from 'lucide-react'
 import { XP_MAP } from '../../../data/kids/zoneData'
 
 const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
@@ -9,19 +9,32 @@ const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
   return <IconComponent size={size} color={color} {...props} />
 }
 
+// Smart fallback responses for endless chatting if backend server is offline
+const ENDLESS_FALLBACK_REPLIES = [
+  "Whoa, that is such a smart thought! Tell me more about what you think! 🌟",
+  "SubhanAllah! You know so much about technology! What else can AI do in this situation? 🤖",
+  "Haha, I love chatting with you! Ask me another question or tell me your next idea! 🚀",
+  "Zabardast! My neural network is learning so much from you today! Keep going! 🧠✨"
+]
+
 export default function StoryTask({ zone, data, onComplete }) {
-  // ── DYNAMIC MODE: 'voice' (default) | 'text' | 'choice' ──
   const mode = data?.mode || 'voice'
   const isVoiceMode = mode === 'voice'
   const isChoiceMode = mode === 'choice'
 
+  // Minimum 3 to 4 messages required before user is allowed to move forward
+  const MIN_REQUIRED_TURNS = isChoiceMode ? (data?.rounds?.length || 2) : (data?.minTurns || 4)
+
   const [lang, setLang] = useState('en')
-  const [messages, setMessages] = useState([{ role: 'bot', text: data?.prompts?.[0] || data?.rounds?.[0]?.prompt || "Hello!", id: 0, audioUrl: null }])
+  const [messages, setMessages] = useState([
+    { role: 'bot', text: data?.prompts?.[0] || data?.rounds?.[0]?.prompt || "Assalam-o-Alaikum! Let's chat!", id: 0, audioUrl: null }
+  ])
   const [input, setInput] = useState('')
   const [recording, setRecording] = useState(false)
-  const [done, setDone] = useState(false)
+  const [canComplete, setCanComplete] = useState(false) // True once 4 messages are done, but chat stays open!
   const [processing, setProcessing] = useState(false)
   const [turnCount, setTurnCount] = useState(0)
+  const [lockWarning, setLockWarning] = useState(false)
 
   // ── CHOICE MODE STATE ──
   const [roundIndex, setRoundIndex] = useState(0)
@@ -35,40 +48,54 @@ export default function StoryTask({ zone, data, onComplete }) {
   // ── RESET ON ZONE CHANGE ──
   useEffect(() => {
     const firstMsg = mode === 'choice' ? data?.rounds?.[0]?.prompt : data?.prompts?.[0]
-    setMessages([{ role: 'bot', text: firstMsg || "Hello!", id: 0, audioUrl: null }])
+    setMessages([{ role: 'bot', text: firstMsg || "Hello friend! Let's talk!", id: 0, audioUrl: null }])
     setTurnCount(0)
-    setDone(false)
+    setCanComplete(false)
     setProcessing(false)
     setInput('')
     setRoundIndex(0)
     setWrongOptionId(null)
     setAnsweredCorrectly(false)
-  }, [data])
+    setLockWarning(false)
+  }, [data, mode])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, processing])
 
-  // ── DYNAMIC COMPLETION CHECK (voice / text modes) ──
-  const checkCompletion = () => {
-    setTurnCount(p => {
-      const newCount = p + 1
-      const requiredTurns = data?.prompts?.length ? data.prompts.length - 1 : 2;
-      if (newCount >= requiredTurns) {
-        setTimeout(() => setDone(true), 2500)
+  // ── DYNAMIC CONVERSATION HANDLER (Supports Endless Chatting!) ──
+  const advanceConversation = (backendReplyText = null, botAudioUrl = null) => {
+    setTurnCount(prev => {
+      const nextTurn = prev + 1
+      const prompts = data?.prompts || []
+
+      // Use real AI backend reply if available; otherwise use scripted prompt or endless smart fallback
+      let fallbackText = prompts[nextTurn]
+      if (!fallbackText) {
+        fallbackText = ENDLESS_FALLBACK_REPLIES[(nextTurn - prompts.length) % ENDLESS_FALLBACK_REPLIES.length]
       }
-      return newCount
+
+      const finalReply = backendReplyText || fallbackText
+
+      setMessages(m => [...m, { role: 'bot', text: finalReply, audioUrl: botAudioUrl, id: Date.now() + 1 }])
+
+      // Unlock "Finish & Move On" ONLY after reaching MIN_REQUIRED_TURNS (4 turns)
+      if (nextTurn >= MIN_REQUIRED_TURNS) {
+        setCanComplete(true)
+      }
+      return nextTurn
     })
   }
 
-  // ── TEXT MODE LOGIC ──
+  // ── TEXT OR MAGIC-WORD SUBMIT ──
   const submitText = async (text) => {
-    if (!text.trim()) return
+    if (!text.trim() || processing) return
     const newUserMsg = { role: 'user', text, id: Date.now() }
 
     setMessages(p => [...p, newUserMsg])
     setInput('')
     setProcessing(true)
+    setLockWarning(false)
 
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/story-chat`, {
@@ -76,23 +103,31 @@ export default function StoryTask({ zone, data, onComplete }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userText: text,
-          chatHistory: [...messages, newUserMsg].slice(0, -1),
+          chatHistory: [...messages, newUserMsg].slice(0, -1).map(m => ({ role: m.role, text: m.text })),
           botName: data?.botName || "AI",
-          scenario: data?.scenario || "Chatting",
+          scenario: data?.scenario || "Educational AI conversation for kids",
           language: lang
         })
       })
+      if (!response.ok) throw new Error('Backend error')
       const aiData = await response.json()
-      setMessages(p => [...p, { role: 'bot', text: aiData.reply, id: Date.now() }])
-      checkCompletion()
-    } catch (error) {
-      setMessages(p => [...p, { role: 'bot', text: "Oops! My AI brain is sleeping.", id: Date.now() }])
+      advanceConversation(aiData.reply)
+    } catch {
+      advanceConversation(null)
     } finally {
       setProcessing(false)
     }
   }
 
-  // ── REAL VOICE MODE LOGIC ──
+  // ── VOICE RECORDING ──
+  const toggleRecording = async () => {
+    if (recording) {
+      stopRecording()
+    } else {
+      await startRecording()
+    }
+  }
+
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -106,25 +141,23 @@ export default function StoryTask({ zone, data, onComplete }) {
 
       mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
-
-        if (audioBlob.size < 1000) {
-          setProcessing(false);
-          return;
+        if (audioBlob.size < 400) {
+          setProcessing(false)
+          return
         }
-
         const userAudioUrl = URL.createObjectURL(audioBlob)
-        const newUserMsg = { role: 'user', text: "🎤 Voice Note", audioUrl: userAudioUrl, id: Date.now() }
+        const newUserMsg = { role: 'user', text: "🎤 Voice Message", audioUrl: userAudioUrl, id: Date.now() }
 
         setMessages(p => [...p, newUserMsg])
         setProcessing(true)
-
+        setLockWarning(false)
         await sendAudioToBackend(audioBlob, newUserMsg)
       }
 
       mediaRecorder.start()
       setRecording(true)
-    } catch (err) {
-      alert("Microphone access denied!")
+    } catch {
+      alert("Microphone access not available! Please use the text box or magic word buttons below.")
     }
   }
 
@@ -151,18 +184,18 @@ export default function StoryTask({ zone, data, onComplete }) {
         method: 'POST',
         body: formData
       })
+      if (!response.ok) throw new Error('Voice route error')
 
       const aiData = await response.json()
-      const botAudioUrl = `data:audio/mp3;base64,${aiData.audioBase64}`
+      const botAudioUrl = aiData.audioBase64 ? `data:audio/mp3;base64,${aiData.audioBase64}` : null
 
-      setMessages(p => [...p, { role: 'bot', text: aiData.replyText, audioUrl: botAudioUrl, id: Date.now() }])
-
-      const audio = new Audio(botAudioUrl)
-      audio.play()
-
-      checkCompletion()
-    } catch (error) {
-      setMessages(p => [...p, { role: 'bot', text: "Voice processing failed.", id: Date.now() }])
+      if (botAudioUrl) {
+        const audio = new Audio(botAudioUrl)
+        audio.play().catch(() => {})
+      }
+      advanceConversation(aiData.replyText, botAudioUrl)
+    } catch {
+      advanceConversation(null, null)
     } finally {
       setProcessing(false)
     }
@@ -179,30 +212,42 @@ export default function StoryTask({ zone, data, onComplete }) {
 
     setAnsweredCorrectly(true)
     setMessages(p => [...p, { role: 'user', text: option.label, id: Date.now() }])
+    setTurnCount(t => t + 1)
 
     const rounds = data?.rounds || []
     const isLastRound = roundIndex >= rounds.length - 1
 
     setTimeout(() => {
       if (isLastRound) {
-        setDone(true)
+        setMessages(p => [...p, { role: 'bot', text: "Shabash! You answered all rounds! You can now chat freely with me below or tap Finish Task! 🌟", id: Date.now() + 1 }])
+        setCanComplete(true)
       } else {
         const nextRound = rounds[roundIndex + 1]
         setMessages(p => [...p, { role: 'bot', text: nextRound.prompt, id: Date.now() + 1 }])
         setRoundIndex(r => r + 1)
         setAnsweredCorrectly(false)
       }
-    }, 900)
+    }, 800)
+  }
+
+  const handleTryMoveForward = () => {
+    if (canComplete) {
+      onComplete()
+    } else {
+      setLockWarning(true)
+      setTimeout(() => setLockWarning(false), 2500)
+    }
   }
 
   const playAudio = (url) => {
     if (url) new Audio(url).play()
   }
 
-  const currentOptions = isChoiceMode ? (data?.rounds?.[roundIndex]?.options || []) : []
+  const currentOptions = isChoiceMode && !canComplete ? (data?.rounds?.[roundIndex]?.options || []) : []
+  const remainingMsgs = Math.max(0, MIN_REQUIRED_TURNS - turnCount)
 
   return (
-    <div className="story-task-wrapper" style={{ margin: '-32px', padding: '24px 20px', borderRadius: '32px', background: 'linear-gradient(180deg, #B2D8D8 0%, #E9DCA3 100%)', minHeight: '750px', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div className="story-task-wrapper" style={{ margin: '-32px', padding: '20px 18px', borderRadius: '32px', background: 'linear-gradient(180deg, #B2D8D8 0%, #E9DCA3 100%)', minHeight: '750px', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
       <style>{`
         .spin-animation { animation: spin 1s linear infinite; }
@@ -211,71 +256,105 @@ export default function StoryTask({ zone, data, onComplete }) {
         .shake { animation: shake 0.35s ease; }
       `}</style>
 
-      {/* ── INLINE SUCCESS BANNER — no auto-jump. The person taps Continue
-           whenever they're ready, so the last message always gets read
-           before we hand off to KidMissionPage's "Task Completed" screen. ── */}
-      <AnimatePresence>
-        {done && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            style={{ position: 'sticky', top: 0, zIndex: 50, margin: '0 auto 12px', background: '#DCFCE7', border: '2px solid #86EFAC', borderRadius: 99, padding: '8px 10px 8px 18px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 8px 20px rgba(16,185,129,0.2)', width: 'fit-content' }}>
-            <Trophy size={16} color="#16A34A" />
-            <span style={{ fontSize: 13, fontWeight: 900, color: '#166534' }}>
-              Great job! +{XP_MAP.story} XP
-            </span>
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={onComplete}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#16A34A', color: '#fff', border: 'none', borderRadius: 99, padding: '6px 14px', fontSize: 12, fontWeight: 900, cursor: 'pointer' }}>
-              Continue ➜
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <h2 style={{ textAlign: 'center', fontSize: 28, fontWeight: 900, color: '#1A1A1A', margin: '10px 0 24px', fontFamily: "'Syne',serif" }}>
-        {isVoiceMode ? `Walkie-Talkie with ${data?.botName || "AI"}!` : isChoiceMode ? `Help ${data?.botName || "AI"} Decide!` : `Chat with ${data?.botName || "AI"}!`}
-      </h2>
-
-      {!isChoiceMode && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
-          <button
-            onClick={() => setLang(lang === 'en' ? 'ur' : 'en')}
-            style={{
-              padding: '8px 16px', borderRadius: '20px', border: 'none', cursor: 'pointer',
-              background: '#fff', color: '#8B5CF6', fontWeight: 800, boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
-            }}
-          >
-            Language: {lang === 'en' ? '🇬🇧 English' : '🇵🇰 اردو'}
-          </button>
+      {/* ── TOP STATUS & PROGRESS BAR (Locks navigation until 4 messages are completed) ── */}
+      <div style={{
+        position: 'sticky', top: 0, zIndex: 50, marginBottom: 12,
+        background: canComplete ? '#DCFCE7' : '#ffffff',
+        border: `2px solid ${canComplete ? '#22C55E' : lockWarning ? '#EF4444' : '#E5E7EB'}`,
+        borderRadius: 20, padding: '10px 16px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10,
+        boxShadow: '0 6px 18px rgba(0,0,0,0.08)', transition: 'all 0.3s'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {canComplete ? (
+            <Trophy size={20} color="#16A34A" />
+          ) : (
+            <MessageSquare size={18} color="#6366F1" />
+          )}
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 900, color: canComplete ? '#166534' : '#1F2937' }}>
+              {canComplete
+                ? `🎉 Goal Reached! (+${XP_MAP.story} XP) — Keep chatting or move on!`
+                : `Chat Progress: ${turnCount} / ${MIN_REQUIRED_TURNS} Messages`}
+            </div>
+            {!canComplete && (
+              <div style={{ fontSize: 11, fontWeight: 700, color: lockWarning ? '#DC2626' : '#6B7280' }}>
+                {lockWarning
+                  ? `⚠️ Send ${remainingMsgs} more message${remainingMsgs > 1 ? 's' : ''} to unlock Next Task!`
+                  : `Send ${remainingMsgs} more message${remainingMsgs > 1 ? 's' : ''} to unlock Next Task`}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* Finish / Locked Button */}
+        <motion.button
+          className={lockWarning ? 'shake' : ''}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.96 }}
+          onClick={handleTryMoveForward}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: canComplete ? 'linear-gradient(90deg, #16A34A, #059669)' : '#F3F4F6',
+            color: canComplete ? '#ffffff' : '#6B7280',
+            border: canComplete ? 'none' : '1.5px solid #D1D5DB',
+            borderRadius: 99, padding: '8px 16px', fontSize: 12, fontWeight: 900,
+            cursor: canComplete ? 'pointer' : 'not-allowed',
+            boxShadow: canComplete ? '0 4px 12px rgba(22,163,74,0.3)' : 'none'
+          }}
+        >
+          {canComplete ? (
+            <>Finish Task ➜</>
+          ) : (
+            <><Lock size={13} /> Locked ({turnCount}/{MIN_REQUIRED_TURNS})</>
+          )}
+        </motion.button>
+      </div>
+
+      {/* ── Title & Language Toggle ── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+        <h2 style={{ fontSize: 22, fontWeight: 900, color: '#1A1A1A', margin: 0, fontFamily: "'Syne',serif" }}>
+          {isVoiceMode ? `🎙️ Walkie-Talkie with ${data?.botName || "AI"}` : isChoiceMode ? `🤔 Help ${data?.botName || "AI"} Decide!` : `💬 Chat with ${data?.botName || "AI"}`}
+        </h2>
+
+        <button
+          onClick={() => setLang(lang === 'en' ? 'ur' : 'en')}
+          style={{ padding: '6px 14px', borderRadius: '20px', border: 'none', cursor: 'pointer', background: '#fff', color: '#7C3AED', fontWeight: 800, fontSize: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
+        >
+          Language: {lang === 'en' ? '🇬🇧 English' : '🇵🇰 اردو'}
+        </button>
+      </div>
+
+      <p style={{ fontSize: 12, fontWeight: 800, color: '#374151', margin: '0 0 12px' }}>
+        {data?.scenario}
+      </p>
 
       {/* ── Chat Window ── */}
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 20 }}>
+      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 16, paddingRight: 4 }}>
         {messages.map(msg => (
-          <motion.div key={msg.id} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} style={{ display: 'flex', justifyContent: msg.role === 'bot' ? 'flex-start' : 'flex-end', gap: 10, alignItems: 'flex-end' }}>
-
+          <motion.div key={msg.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} style={{ display: 'flex', justifyContent: msg.role === 'bot' ? 'flex-start' : 'flex-end', gap: 10, alignItems: 'flex-end' }}>
             {msg.role === 'bot' && (
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#BFDBFE', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <DynamicIcon name={data?.botAvatar || 'Bot'} size={18} color="#1E3A8A" />
+              <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#BFDBFE', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '2px solid #fff' }}>
+                <DynamicIcon name={data?.botAvatar || 'Bot'} size={20} color="#1E3A8A" />
               </div>
             )}
 
             <div className="chat-bubble" style={{
-              maxWidth: '75%', padding: '14px 18px', borderRadius: msg.role === 'bot' ? '20px 20px 20px 4px' : '20px 20px 4px 20px',
-              background: msg.role === 'bot' ? '#F3F4F6' : 'linear-gradient(90deg, #F9A8D4, #F472B6)', color: msg.role === 'bot' ? '#1F2937' : '#ffffff',
-              fontSize: 14, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 10
+              maxWidth: '78%', padding: '14px 18px', borderRadius: msg.role === 'bot' ? '20px 20px 20px 4px' : '20px 20px 4px 20px',
+              background: msg.role === 'bot' ? '#ffffff' : 'linear-gradient(90deg, #EC4899, #8B5CF6)', color: msg.role === 'bot' ? '#1F2937' : '#ffffff',
+              fontSize: 14, fontWeight: 800, boxShadow: '0 4px 12px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', gap: 10
             }}>
-              {msg.text}
+              <span>{msg.text}</span>
               {msg.audioUrl && (
-                <button onClick={() => playAudio(msg.audioUrl)} style={{ background: '#fff', border: 'none', borderRadius: '50%', width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#A855F7' }}>
+                <button onClick={() => playAudio(msg.audioUrl)} style={{ background: '#F3E8FF', border: 'none', borderRadius: '50%', width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#7C3AED', flexShrink: 0 }}>
                   <Play size={14} style={{ marginLeft: 2 }} />
                 </button>
               )}
             </div>
 
             {msg.role === 'user' && (
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#FDA4AF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <User size={18} color="#9F1239" />
+              <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#FBCFE8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '2px solid #fff' }}>
+                <User size={18} color="#9D174D" />
               </div>
             )}
           </motion.div>
@@ -283,16 +362,17 @@ export default function StoryTask({ zone, data, onComplete }) {
 
         {processing && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
-            <div className="chat-bubble" style={{ background: '#F3F4F6', borderRadius: '20px', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Loader2 size={16} className="spin-animation" color="#9CA3AF" /> <span style={{ fontSize: 12, fontWeight: 700, color: '#6B7280' }}>Thinking...</span>
+            <div style={{ background: '#ffffff', borderRadius: '20px', padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Loader2 size={16} className="spin-animation" color="#7C3AED" />
+              <span style={{ fontSize: 12, fontWeight: 800, color: '#6B7280' }}>{data?.botName || 'AI'} is thinking...</span>
             </div>
           </motion.div>
         )}
-        <div ref={bottomRef} style={{ height: 20 }} />
+        <div ref={bottomRef} style={{ height: 10 }} />
       </div>
 
-      {/* ── Input Bar (mode-dependent) ── */}
-      {!done && isChoiceMode && (
+      {/* ── CHOICE MODE BUTTONS (While rounds are active) ── */}
+      {isChoiceMode && !canComplete && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {currentOptions.map(option => {
             const isWrong = wrongOptionId === option.id
@@ -304,11 +384,11 @@ export default function StoryTask({ zone, data, onComplete }) {
                 onClick={() => handleOptionTap(option)}
                 disabled={answeredCorrectly}
                 style={{
-                  width: '100%', padding: '14px 18px', borderRadius: 18, textAlign: 'left',
+                  width: '100%', padding: '15px 18px', borderRadius: 18, textAlign: 'left',
                   background: isWrong ? '#FEE2E2' : '#ffffff',
-                  border: `2px solid ${isWrong ? '#EF4444' : '#E4E4E7'}`,
+                  border: `2.5px solid ${isWrong ? '#EF4444' : '#E4E4E7'}`,
                   fontSize: 14, fontWeight: 800, color: '#1F2937', cursor: answeredCorrectly ? 'default' : 'pointer',
-                  boxShadow: '0 4px 10px rgba(0,0,0,0.05)', fontFamily: "'Nunito',sans-serif"
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.05)'
                 }}>
                 {option.label}
               </motion.button>
@@ -317,30 +397,61 @@ export default function StoryTask({ zone, data, onComplete }) {
         </div>
       )}
 
-      {!done && !isChoiceMode && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {isVoiceMode ? (
-            <motion.button
-              onMouseDown={startRecording} onMouseUp={stopRecording} onMouseLeave={stopRecording}
-              onTouchStart={startRecording} onTouchEnd={stopRecording}
-              whileTap={{ scale: 0.95 }}
-              style={{ width: '100%', padding: '16px', borderRadius: 30, background: recording ? '#EF4444' : '#A855F7', color: '#fff', border: 'none', fontSize: 16, fontWeight: 900, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, boxShadow: '0 8px 20px rgba(0,0,0,0.15)', touchAction: 'none' }}
-            >
-              {recording ? <><MicOff size={24} /> Release to Send</> : <><Mic size={24} /> Hold to Speak</>}
-            </motion.button>
-          ) : (
-            <>
-              <input
-                value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && submitText(input)}
-                placeholder="Type your answer here..."
-                style={{ flex: 1, padding: '16px 20px', background: '#E5E7EB', border: 'none', borderRadius: 30, fontSize: 14, fontWeight: 700, outline: 'none' }}
-              />
-              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => submitText(input)}
-                style={{ width: 52, height: 52, borderRadius: '50%', background: '#A855F7', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
-                <Send size={20} />
-              </motion.button>
-            </>
+      {/* ── VOICE & TEXT CONTROLS (ALWAYS STAY OPEN EVEN AFTER COMPLETION!) ── */}
+      {(!isChoiceMode || canComplete) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+          {/* Magic Keyword Chips */}
+          {data?.keywords?.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center', background: 'rgba(255,255,255,0.65)', padding: '8px 12px', borderRadius: 16 }}>
+              <span style={{ fontSize: 11, fontWeight: 900, color: '#4B5563', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Sparkles size={13} color="#7C3AED" /> Quick Ideas:
+              </span>
+              {data.keywords.map(kw => (
+                <button
+                  key={kw}
+                  onClick={() => submitText(kw)}
+                  disabled={processing}
+                  style={{ background: '#EEF2FF', color: '#4338CA', border: '1.5px solid #C7D2FE', borderRadius: 99, padding: '4px 12px', fontSize: 11, fontWeight: 900, cursor: 'pointer', textTransform: 'capitalize' }}
+                >
+                  "{kw}"
+                </button>
+              ))}
+            </div>
           )}
+
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <motion.button
+              onClick={toggleRecording}
+              whileTap={{ scale: 0.95 }}
+              style={{
+                flex: 1, minWidth: 160, padding: '14px 18px', borderRadius: 30,
+                background: recording ? '#EF4444' : 'linear-gradient(90deg, #9333EA, #6366F1)',
+                color: '#fff', border: 'none', fontSize: 14, fontWeight: 900,
+                display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8,
+                boxShadow: '0 8px 20px rgba(99,102,241,0.3)', cursor: 'pointer'
+              }}
+            >
+              {recording ? <><Square size={18} fill="#fff" /> Tap to Send Voice</> : <><Mic size={20} /> Tap to Speak</>}
+            </motion.button>
+
+            <div style={{ display: 'flex', flex: 1.4, minWidth: 200, gap: 6 }}>
+              <input
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && submitText(input)}
+                placeholder="Ask anything or type your reply..."
+                style={{ flex: 1, padding: '14px 16px', background: '#ffffff', border: '2px solid #E5E7EB', borderRadius: 30, fontSize: 13, fontWeight: 800, outline: 'none' }}
+              />
+              <motion.button
+                whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                onClick={() => submitText(input)}
+                disabled={processing}
+                style={{ width: 48, height: 48, borderRadius: '50%', background: '#10B981', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', cursor: 'pointer', flexShrink: 0 }}
+              >
+                <Send size={18} />
+              </motion.button>
+            </div>
+          </div>
         </div>
       )}
     </div>
