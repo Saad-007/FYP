@@ -1,9 +1,10 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, CheckCircle2, Flame, Database, Cpu, Brain, Menu, Sun, Moon } from 'lucide-react'
 import { useTheme } from '../data/ThemeContext'
 import { CAREER_TRACKS } from '../data/constants'
 import { Badge, ProgressBar } from './UI'
+import { supabase } from '../../../lib/supabase'
 
 const ICON_MAP = { Database, Cpu, Brain }
 
@@ -72,6 +73,25 @@ export default function Topbar({ track, trackOpen, setTrackOpen, onTrackSelect, 
   const Icon = ICON_MAP[track.iconName]
   const xpPercent = Math.round((xp / xpMax) * 100)
 
+  // Live Elo rating state from Supabase
+  const [eloRating, setEloRating] = useState(1250)
+
+  useEffect(() => {
+    const fetchElo = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.user) return
+      const { data } = await supabase
+        .from('pro_progress')
+        .select('elo_rating')
+        .eq('user_id', session.user.id)
+        .maybeSingle()
+      if (data && data.elo_rating) {
+        setEloRating(data.elo_rating)
+      }
+    }
+    fetchElo()
+  }, [xp])
+
   return (
     <div style={{
       height: 56, background: C.surface, borderBottom: `1px solid ${C.border}`,
@@ -127,6 +147,11 @@ export default function Topbar({ track, trackOpen, setTrackOpen, onTrackSelect, 
 
       {/* Right controls */}
       <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* Elo Rating Badge */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)', borderRadius: 7, padding: '5px 9px' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B' }}>⚡ {eloRating} Elo</span>
+        </div>
+
         {/* Streak */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: `${C.red}18`, border: `1px solid ${C.red}28`, borderRadius: 7, padding: '5px 9px' }}>
           <Flame size={13} color={C.red} />

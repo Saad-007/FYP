@@ -3,7 +3,8 @@ import { motion } from 'framer-motion'
 import { Trophy, Zap, Flame, Lock, CheckCircle2, Star, Clock, Users, Brain } from 'lucide-react'
 import { useTheme } from '../data/ThemeContext'
 import { ACHIEVEMENTS_DATA } from '../data/constants'
-import { StatCard } from '../components/UI'
+import { StatCard, Spinner } from '../components/UI'
+import { supabase } from '../../../lib/supabase'
 
 const ICON_MAP = { CheckCircle2, Zap, Star, Clock, Users, Brain, Lock }
 
@@ -45,8 +46,59 @@ function AchievementCard({ achievement, index }) {
 export default function Achievements() {
   const { C } = useTheme()
   const isMobile = useIsMobile()
-  const earned = ACHIEVEMENTS_DATA.filter(a => a.done)
-  const locked = ACHIEVEMENTS_DATA.filter(a => !a.done)
+  const [loading, setLoading] = useState(true)
+  const [solvedCount, setSolvedCount] = useState(0)
+  const [userLevel, setUserLevel] = useState(1)
+  const [userStreak, setUserStreak] = useState(1)
+
+  useEffect(() => {
+    const fetchUserStats = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.user) {
+        setLoading(false)
+        return
+      }
+
+      const { count } = await supabase
+        .from('completed_tasks')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', session.user.id)
+
+      const { data: progress } = await supabase
+        .from('pro_progress')
+        .select('level, streak')
+        .eq('user_id', session.user.id)
+        .maybeSingle()
+
+      setSolvedCount(count || 0)
+      if (progress) {
+        setUserLevel(progress.level ?? 1)
+        setUserStreak(progress.streak ?? 1)
+      }
+      setLoading(false)
+    }
+
+    fetchUserStats()
+  }, [])
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Spinner size={24} />
+      </div>
+    )
+  }
+
+  const dynamicAchievements = ACHIEVEMENTS_DATA.map((ach, idx) => {
+    let isDone = ach.done
+    if (idx === 0 && solvedCount >= 1) isDone = true
+    if (idx === 1 && solvedCount >= 3) isDone = true
+    if (idx === 2 && userLevel >= 2) isDone = true
+    return { ...ach, done: isDone }
+  })
+
+  const earned = dynamicAchievements.filter(a => a.done)
+  const locked = dynamicAchievements.filter(a => !a.done)
   const totalXP = earned.reduce((s, a) => s + a.xp, 0)
   const cols = isMobile ? '1fr' : 'repeat(3, 1fr)'
 
@@ -58,9 +110,9 @@ export default function Achievements() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(3,1fr)', gap: 10, marginBottom: 24 }}>
-        <StatCard label="Earned"       value={`${earned.length} / ${ACHIEVEMENTS_DATA.length}`} sub="All time"          Icon={Trophy} accent={C.amber}  delay={0}    />
-        <StatCard label="Achievement XP" value={totalXP.toLocaleString()}                         sub="From badges"       Icon={Zap}    accent={C.accent} delay={0.05} />
-        <StatCard label="Streak"       value="8 days"                                            sub="Best: 21 days"     Icon={Flame}  accent={C.red}    delay={0.1}  />
+        <StatCard label="Earned" value={`${earned.length} / ${dynamicAchievements.length}`} sub="All time" Icon={Trophy} accent={C.amber} delay={0} />
+        <StatCard label="Achievement XP" value={totalXP.toLocaleString()} sub="From badges" Icon={Zap} accent={C.accent} delay={0.05} />
+        <StatCard label="Streak" value={`${userStreak} ${userStreak === 1 ? 'day' : 'days'}`} sub={`Best: ${Math.max(userStreak, 1)} days`} Icon={Flame} accent={C.red} delay={0.1} />
       </div>
 
       <section style={{ marginBottom: 24 }}>
@@ -83,3 +135,4 @@ export default function Achievements() {
     </div>
   )
 }
+

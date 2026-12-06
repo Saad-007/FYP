@@ -30,6 +30,21 @@ const groq = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
 });
 
+export const generateWithFallback = async (
+  prompt,
+  systemInstruction = "You are an intelligent AI tutor for EduAIQuest."
+) => {
+  try {
+    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const fullPrompt = `${systemInstruction}\n\n${prompt}`;
+    const result = await model.generateContent(fullPrompt);
+    return result.response.text();
+  } catch (error) {
+    console.error("AI Error:", error.message);
+    throw new Error("AI Service is temporarily offline.");
+  }
+};
+
 let cachedPipeline = null;
 
 async function getPipeline() {

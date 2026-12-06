@@ -14,7 +14,11 @@ import { evaluateDrawingImage, chatWithStoryBot, processVoiceChat } from './serv
 const app = express()
 
 // Middlewares
-app.use(cors())
+app.use(cors({
+    origin: ['http://localhost:5173', 'https://aapki-production-site.com'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    credentials: true
+}))
 app.use(express.json({ limit: '50mb' }))
 app.use(express.urlencoded({ limit: '50mb', extended: true }))
 
@@ -25,6 +29,8 @@ app.use('/api/search', searchRoutes)
 app.use('/api/chat', chatRoutes) // ← CHAT ROUTE
 app.use('/api/workspace', workspaceRoutes)
 console.log('✅ Workspace API: POST /api/workspace/execute')
+
+
 
 // Drawing Evaluation
 app.post('/api/evaluate-drawing', async (req, res) => {
@@ -127,5 +133,17 @@ app.listen(PORT, () => {
   console.log(`📚 GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? '✅ SET' : '❌ MISSING (RAG & Text Chat)'}`)
   console.log(`🎙️ GROQ_API_KEY:   ${process.env.GROQ_API_KEY ? '✅ SET' : '❌ MISSING (Whisper Voice)'}`)
   console.log(`================================\n`)
-})
+});
+
+process.on('unhandledRejection', (err) => {
+    console.error('\n💥 UNHANDLED REJECTION! Server crash detail:');
+    console.error(err.name, err.message);
+    console.error(err.stack);
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('\n💥 UNCAUGHT EXCEPTION! Server crash detail:');
+    console.error(err.name, err.message);
+    console.error(err.stack);
+});
 

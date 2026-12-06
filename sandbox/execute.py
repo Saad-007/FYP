@@ -1,59 +1,171 @@
 import json
+import os
+import resource
 import subprocess
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import tempfile
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-def run_code(code_string):
-    try:
-        # Executes student code in a separate process with a 3-second timeout
-        result = subprocess.run(
-            ['python', '-c', code_string],
-            capture_output=True,
-            text=True,
-            timeout=3.0
-        )
-        return {
-            "success": result.returncode == 0,
-            "output": result.stdout,
-            "error": result.stderr if result.returncode != 0 else None
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "success": False,
-            "output": "",
-            "error": "Timeout Error: Code took too long to execute (Infinite loop?)."
-        }
-    except Exception as e:
-        return {
-            "success": False,
-            "output": "",
-            "error": str(e)
-        }
+TIMEOUT_SECONDS = 8.0
+MARKER = "___EDU_GRADER_JSON___"
+
+RUNNER_TEMPLATE = f'''
+import json, traceback
+
+MARKER = "{MARKER}"
+namespace = {{"__name__": "__main__"}}
+result = {{"passed": False, "error": None, "stage": "execution"}}
+
+try:
+    with open("main.py", "r", encoding="utf-8") as f:
+        user_src = f.read()
+    exec(compile(user_src, "main.py", "exec"), namespace)
+
+    result["stage"] = "grading"
+    with open("tests.py", "r", encoding="utf-8") as f:
+        test_src = f.read().strip()
+    if test_src:
+        exec(compile(test_src, "tests.py", "exec"), namespace)
+
+    result["passed"] = True
+except AssertionError as e:
+    result["error"] = f"Test Failed: {{str(e) or 'Output did not match expected criteria.'}}"
+except Exception:
+    result["error"] = traceback.format_exc()
+
+print("\\n" + MARKER + json.dumps(result))
+'''
+
+
+def _apply_limits():
+    # Hard CPU time cap (8s) + Max file write cap (2MB)
+    resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024 * 1024, 2 * 1024 * 1024))
+
+
+def run_code(code_string, test_script=""):
+    start = time.time()
+    env = os.environ.copy()
+    # Prevent NumPy/OpenBLAS thread explosion inside container
+    env["OPENBLAS_NUM_THREADS"] = "1"
+    env["OMP_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+    with tempfile.TemporaryDirectory(prefix="sbx_") as tmpdir:
+        with open(os.path.join(tmpdir, "main.py"), "w", encoding="utf-8") as f:
+            f.write(code_string or "")
+        with open(os.path.join(tmpdir, "tests.py"), "w", encoding="utf-8") as f:
+            f.write(test_script or "")
+        with open(os.path.join(tmpdir, "runner.py"), "w", encoding="utf-8") as f:
+            f.write(RUNNER_TEMPLATE)
+
+        try:
+            proc = subprocess.run(
+                ["python", "-B", "runner.py"],
+                cwd=tmpdir,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_SECONDS,
+                preexec_fn=_apply_limits,
+            )
+            exec_ms = int((time.time() - start) * 1000)
+
+            # SIGKILL (-9) inside capped container = OOM kill
+            if proc.returncode == -9:
+                return {
+                    "success": False,
+                    "passed": False,
+                    "timedOut": False,
+                    "output": "",
+                    "error": "Memory Limit Exceeded: Code tried to allocate too much RAM.",
+                    "executionMs": exec_ms,
+                }
+
+            raw_stdout = proc.stdout or ""
+            if MARKER in raw_stdout:
+                user_out, json_part = raw_stdout.split(MARKER, 1)
+                grader = json.loads(json_part.strip())
+                passed = bool(grader.get("passed"))
+                err = grader.get("error") or (proc.stderr.strip() if proc.stderr else None)
+                return {
+                    "success": passed,
+                    "passed": passed,
+                    "timedOut": False,
+                    "output": user_out.strip(),
+                    "error": err,
+                    "executionMs": exec_ms,
+                }
+
+            return {
+                "success": False,
+                "passed": False,
+                "timedOut": False,
+                "output": raw_stdout.strip(),
+                "error": (proc.stderr or "Execution terminated unexpectedly.").strip(),
+                "executionMs": exec_ms,
+            }
+
+        except subprocess.TimeoutExpired:
+            return {
+                "success": False,
+                "passed": False,
+                "timedOut": True,
+                "output": "",
+                "error": "Timeout Error: Code exceeded 8-second limit (possible infinite loop).",
+                "executionMs": int((time.time() - start) * 1000),
+            }
+        except Exception as e:
+            return {
+                "success": False,
+                "passed": False,
+                "timedOut": False,
+                "output": "",
+                "error": str(e),
+                "executionMs": int((time.time() - start) * 1000),
+            }
+
 
 class SandboxHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_response(200)
+            self.send_header("Content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok"}).encode("utf-8"))
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def do_POST(self):
-        content_length = int(self.headers['Content-Length'])
+        content_length = int(self.headers.get("Content-Length", 0))
         post_data = self.rfile.read(content_length)
-        
+
         try:
             request_json = json.loads(post_data)
-            code = request_json.get('code', '')
-            
-            result = run_code(code)
-            
+            code = request_json.get("code", "")
+            test_script = request_json.get("test_script", "")
+
+            result = run_code(code, test_script)
+
             self.send_response(200)
-            self.send_header('Content-type', 'application/json')
+            self.send_header("Content-type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps(result).encode('utf-8'))
-        except Exception as e:
+            self.wfile.write(json.dumps(result).encode("utf-8"))
+        except Exception:
             self.send_response(400)
+            self.send_header("Content-type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"error": "Invalid payload"}).encode('utf-8'))
+            self.wfile.write(json.dumps({"error": "Invalid payload"}).encode("utf-8"))
+
 
 def run(port=8000):
-    server_address = ('0.0.0.0', port)
-    httpd = HTTPServer(server_address, SandboxHandler)
-    print(f"Secure Sandbox API listening on port {port}...")
+    server_address = ("0.0.0.0", port)
+    httpd = ThreadingHTTPServer(server_address, SandboxHandler)
+    print(f"Secure Multi-Threaded Sandbox API listening on port {port}...", flush=True)
     httpd.serve_forever()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     run()
