@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { MODULES_DATA } from "../data/constants";
 
-const BACKEND_URL = "http://localhost:5000";
+const BACKEND_URL =
+  import.meta.env.VITE_BACKEND_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000";
 
 // ─── IDE COLOUR PALETTE ────────────────────────────────────────────────────
 const IDE = {
@@ -23,7 +26,6 @@ const BrainIcon = ({ size, color }) => <Icon size={size} color={color} d={["M9.5
 const TerminalIcon = ({ size, color }) => <Icon size={size} color={color} d={["M4 17l6-6-6-6", "M12 19h8"]} />;
 const ChartIcon = ({ size, color }) => <Icon size={size} color={color} d={["M3 3v18h18", "M18 9l-5 5-4-4-5 5"]} />;
 const XIcon = ({ size, color }) => <Icon size={size} color={color} d="M18 6L6 18M6 6l12 12" />;
-const SaveIcon = ({ size, color }) => <Icon size={size} color={color} d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8" />;
 const CopyIcon = ({ size, color }) => <Icon size={size} color={color} d={["M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z","M16 2v4a2 2 0 0 1-2 2H8"]} />;
 const UploadIcon = ({ size, color }) => <Icon size={size} color={color} d={["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","M17 8l-5-5-5 5","M12 3v12"]} />;
 const DownloadIcon = ({ size, color }) => <Icon size={size} color={color} d={["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","M7 10l5 5 5-5","M12 15V3"]} />;
@@ -40,6 +42,7 @@ const MenuIcon = ({ size, color }) => <Icon size={size} color={color} d={["M3 12
 const ActivityIcon = ({ size, color }) => <Icon size={size} color={color} d="M22 12h-4l-3 9L9 3l-3 9H2" />;
 const AlertIcon = ({ size, color }) => <Icon size={size} color={color} d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3.05h16.94a2 2 0 0 0 1.71-3.05L13.71 3.86a2 2 0 0 0-3.42 0z" />;
 const MicIcon = ({ size, color }) => <Icon size={size} color={color} d={["M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v4", "M8 23h8"]} />;
+const BulbIcon = ({ size, color }) => <Icon size={size} color={color} d={["M9 18h6", "M10 22h4", "M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"]} />;
 
 // ─── PURE PYTHON FILE TREE & TEMPLATES ─────────────────────────────────────
 const INITIAL_TREE = [
@@ -57,31 +60,40 @@ const INITIAL_TREE = [
 
 const FILE_TEMPLATES = {
   "main.py": `# EduAIQuest — Python Sandbox
-import matplotlib.pyplot as plt
+import numpy as np
 
-def generate_chart():
-    print("Generating chart data...")
-    x = [1, 2, 3, 4, 5]
-    y = [10, 20, 15, 25, 30]
-    
-    plt.plot(x, y, marker='o', color='cyan')
-    plt.title('Sample Performance')
-    plt.xlabel('Epochs')
-    plt.ylabel('Score')
-    # plt.savefig('output.png') # Backend captures this for the Plots tab
-    print("Done! Check Plots tab.")
-
-generate_chart()`,
+arr = np.array([10, 20, 30, 40])
+print("Mean:", arr.mean())`,
   "data_science.py": `# Data Science Practice\ndata = [12, 45, 23, 67, 34, 89, 10, 54]\nfiltered = [x for x in data if x > 30]\nprint("Filtered (>30):", filtered)`,
   "algorithms.py": `# Algorithm Practice: Two Sum\ndef two_sum(nums, target):\n    seen = {}\n    for i, num in enumerate(nums):\n        if target - num in seen:\n            return [seen[target - num], i]\n        seen[num] = i\n    return []\nprint("Indices:", two_sum([2, 7, 11, 15], 9))`,
 };
+
+const ALL_MODULES = [
+  ...(MODULES_DATA.data_scientist || []),
+  ...(MODULES_DATA.ml_engineer || []),
+  ...(MODULES_DATA.ai_researcher || []),
+];
+
+function pickAdaptiveModule({ currentElo, currentModId, completedIds, passed }) {
+  const remaining = ALL_MODULES.filter(
+    (m) => m.taskId !== currentModId && !completedIds.includes(m.taskId)
+  );
+  if (remaining.length === 0) return null;
+
+  // If failed -> target slightly easier remedial lab (currentElo - 30)
+  // If passed -> target Zone of Proximal Development (currentElo + 30)
+  const targetElo = passed ? currentElo + 30 : currentElo - 30;
+  return [...remaining].sort(
+    (a, b) => Math.abs((a.task_elo || 850) - targetElo) - Math.abs((b.task_elo || 850) - targetElo)
+  )[0];
+}
 
 function formatPlainReview(text) {
   if (!text) return "";
   return text.replace(/#{1,6}\s*/g, "").replace(/\*\*/g, "").replace(/\*/g, "-").replace(/`/g, "").trim();
 }
 
-// ─── SYNTAX HIGHLIGHTER ─────────────────────────────────────────────
+// ─── SYNTAX HIGHLIGHTER ────────────────────────────────────────────────────
 function tokenize(line) {
   if (/^\s*#/.test(line)) return [{ t: line, c: IDE.comment }];
   const out = [];
@@ -175,7 +187,7 @@ function TreeNode({ node, depth = 0, activeFile, onFileClick }) {
     <>
       <div onClick={() => (isFile ? onFileClick(node.name) : setOpen((p) => !p))} style={{ display: "flex", alignItems: "center", gap: 5, padding: `3px 8px 3px ${8 + depth * 12}px`, cursor: "pointer", userSelect: "none", background: isActive ? "rgba(79,142,247,0.12)" : "transparent", borderLeft: `2px solid ${isActive ? "#4F8EF7" : "transparent"}`, transition: "background 0.1s" }} onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "#141720"; }} onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
         {!isFile && (open ? <ChevDownIcon size={10} color={IDE.textDim} /> : <ChevRightIcon size={10} color={IDE.textDim} />)}
-        {isFile ? (node.name.endsWith('.csv') ? <DatabaseIcon size={12} color="#10B981" /> : <FileIcon size={12} color="#4F8EF7" />) : <FolderIcon size={12} color="#F59E0B" open={open} />}
+        {isFile ? (node.name.endsWith(".csv") ? <DatabaseIcon size={12} color="#10B981" /> : <FileIcon size={12} color="#4F8EF7" />) : <FolderIcon size={12} color="#F59E0B" open={open} />}
         <span style={{ fontSize: 11.5, lineHeight: "1.8em", color: isActive ? IDE.text : IDE.textDim, fontWeight: isActive ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{node.name}</span>
       </div>
       {!isFile && open && node.children?.map((c) => <TreeNode key={c.name} node={c} depth={depth + 1} activeFile={activeFile} onFileClick={onFileClick} />)}
@@ -203,29 +215,26 @@ function FadeIn({ children, delay = 0 }) {
 
 // ═══ MAIN COMPONENT (EDU AI-QUEST PRO WORKSPACE) ════════════════════════════
 export default function AIWorkspace({ onClose, zoneId, userId }) {
-  const allModules = [
-    ...(MODULES_DATA.data_scientist || []),
-    ...(MODULES_DATA.ml_engineer || []),
-    ...(MODULES_DATA.ai_researcher || []),
-  ];
-  const matchedMod = allModules.find((m) => String(m.id) === String(zoneId));
-  const initialTemplate = matchedMod?.starterCode || FILE_TEMPLATES["main.py"];   
+  const initialMatchedMod =
+    ALL_MODULES.find((m) => String(m.id) === String(zoneId) || m.taskId === String(zoneId)) || null;
 
-  const [fileContents, setFileContents] = useState({ ...FILE_TEMPLATES, "main.py": initialTemplate });
+  const [activeMod, setActiveMod] = useState(initialMatchedMod);
+  const [fileContents, setFileContents] = useState({
+    ...FILE_TEMPLATES,
+    "main.py": initialMatchedMod?.starterCode || FILE_TEMPLATES["main.py"],
+  });
   const [treeData, setTreeData] = useState(INITIAL_TREE);
-  
-  // ── Multi-Tab State ──
   const [openTabs, setOpenTabs] = useState(["main.py"]);
   const [activeFile, setActiveFile] = useState("main.py");
-  
+
   const [output, setOutput] = useState("");
-  const [plots, setPlots] = useState([]); 
+  const [plots, setPlots] = useState([]);
   const [aiNote, setAiNote] = useState("");
   const [aiLoad, setAiLoad] = useState(false);
   const [running, setRunning] = useState(false);
   const [panelTab, setPanelTab] = useState("terminal");
   const [panelOpen, setPanelOpen] = useState(true);
-  const [panelH, setPanelH] = useState(250);
+  const [panelH, setPanelH] = useState(260);
   const [cursorLine, setCursorLine] = useState(1);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -237,12 +246,20 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   const [error, setError] = useState(null);
   const [failCount, setFailCount] = useState(0);
 
-  // ── Gamification & Voice Tutor State ──
+  // ── Adaptive Elo, Hints & Gamification State ──
+  const [liveElo, setLiveElo] = useState(850);
+  const [liveTier, setLiveTier] = useState("Explorer");
+  const [completedTaskIds, setCompletedTaskIds] = useState([]);
+  const [usedHint, setUsedHint] = useState(false);
+  const [showHintBanner, setShowHintBanner] = useState(false);
+  const [eloBanner, setEloBanner] = useState(null);
+  const [recommendedMod, setRecommendedMod] = useState(null);
   const [xpRewardData, setXpRewardData] = useState(null);
+
+  // ── Voice Tutor State ──
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [tutorMsg, setTutorMsg] = useState("");
-  
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
 
@@ -251,17 +268,49 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   const hDragActive = useRef(false);
   const vDragActive = useRef(false);
 
+  // ── Fetch Live User Elo on Mount ──
+  useEffect(() => {
+    if (!userId) return;
+    fetch(`${BACKEND_URL}/api/elo/dashboard/${userId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          if (d.elo) setLiveElo(d.elo);
+          if (d.tier) setLiveTier(d.tier);
+          if (Array.isArray(d.completedTaskIds)) setCompletedTaskIds(d.completedTaskIds);
+        }
+      })
+      .catch(() => {});
+  }, [userId]);
+
+  // ── Switch to Recommended / Remedial Lab in 1 Click ──
+  const loadModule = (mod) => {
+    if (!mod) return;
+    setActiveMod(mod);
+    setFileContents((prev) => ({ ...prev, "main.py": mod.starterCode || FILE_TEMPLATES["main.py"] }));
+    setActiveFile("main.py");
+    if (!openTabs.includes("main.py")) setOpenTabs((prev) => [...prev, "main.py"]);
+    setOutput("");
+    setError(null);
+    setAiNote("");
+    setFailCount(0);
+    setUsedHint(false);
+    setShowHintBanner(false);
+    setEloBanner(null);
+    setRecommendedMod(null);
+    setXpRewardData(null);
+  };
+
   // ── Auto-Save Logic (Debounced) ──
   useEffect(() => {
     const autoSaveTimer = setTimeout(() => {
       if (fileContents[activeFile]) {
         setIsSaving(true);
-        console.log("Cloud Auto-saving active file...", activeFile);
         setTimeout(() => {
           setIsSaving(false);
           setSaved(true);
           setTimeout(() => setSaved(false), 2000);
-        }, 800);
+        }, 600);
       }
     }, 1500);
     return () => clearTimeout(autoSaveTimer);
@@ -271,7 +320,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     const check = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
-      if (mobile) { setSidebarOpen(false); setPanelH(160); } else { setSidebarOpen(true); }
+      if (mobile) { setSidebarOpen(false); setPanelH(170); } else { setSidebarOpen(true); }
     };
     check();
     window.addEventListener("resize", check);
@@ -296,49 +345,43 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   }, [isMobile]);
 
   const handleCodeChange = (newCode) => {
-    setFileContents(prev => ({...prev, [activeFile]: newCode}));
+    setFileContents((prev) => ({ ...prev, [activeFile]: newCode }));
   };
 
-  // ── Handle File Upload (Anti-Freeze) ──
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-
     if (file.size > 5 * 1024 * 1024) {
       alert("File is too large! Max 5MB allowed to prevent browser crashes.");
       return;
     }
-
     const reader = new FileReader();
     reader.onload = (evt) => {
       const fullContent = evt.target.result;
       const newFileName = file.name;
-      
-      setFileContents(prev => ({...prev, [newFileName]: fullContent}));
-      
-      setTreeData(prevTree => {
+      setFileContents((prev) => ({ ...prev, [newFileName]: fullContent }));
+      setTreeData((prevTree) => {
         const newTree = [...prevTree];
-        let dataFolder = newTree.find(n => n.name === "uploaded_data");
-        if(!dataFolder) {
+        let dataFolder = newTree.find((n) => n.name === "uploaded_data");
+        if (!dataFolder) {
           dataFolder = { name: "uploaded_data", type: "folder", open: true, children: [] };
           newTree.push(dataFolder);
         }
-        if(!dataFolder.children.find(f => f.name === newFileName)){
+        if (!dataFolder.children.find((f) => f.name === newFileName)) {
           dataFolder.children.push({ name: newFileName, type: "file" });
         }
         return newTree;
       });
-      
-      handleFileClick(newFileName); 
+      handleFileClick(newFileName);
     };
     reader.readAsText(file);
   };
 
   const handleDownload = () => {
     const codeToDownload = fileContents[activeFile] || "";
-    const blob = new Blob([codeToDownload], { type: 'text/plain' });
+    const blob = new Blob([codeToDownload], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+    const link = document.createElement("a");
     link.href = url;
     link.download = activeFile;
     document.body.appendChild(link);
@@ -346,52 +389,125 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     document.body.removeChild(link);
   };
 
+  // ── RUN CODE + AUTO-GRADER + LIVE ADAPTIVE ELO ──
   const handleRun = async () => {
-    setRunning(true); setOutput(""); setError(null); setPlots([]); setExecTime(0); setPanelTab("terminal"); setPanelOpen(true);
+    setRunning(true);
+    setOutput("");
+    setError(null);
+    setPlots([]);
+    setEloBanner(null);
+    setRecommendedMod(null);
+    setExecTime(0);
+    setPanelTab("terminal");
+    setPanelOpen(true);
     if (isMobile) setSidebarOpen(false);
     const startTime = Date.now();
 
     try {
+      const activeTaskId = activeMod?.taskId || zoneId || "free-sandbox";
+
       const response = await fetch(`${BACKEND_URL}/api/workspace/execute`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: fileContents[activeFile], files: fileContents, activeFile: activeFile, language: "python", zoneId, userId, xpReward: 75, taskType: "sandbox_practical" }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: fileContents[activeFile],
+          files: fileContents,
+          activeFile,
+          language: "python",
+          zoneId: activeTaskId,
+          userId,
+          xpReward: activeMod?.xp || 100,
+          taskDifficultyElo: activeMod?.task_elo || 850,
+          testScript: activeFile === "main.py" ? activeMod?.testScript || "" : "",
+          usedHint,
+          hintsUsed: usedHint ? 1 : 0,
+          taskType: "sandbox_practical",
+        }),
       });
 
       const result = await response.json();
-      setExecTime(Date.now() - startTime);
+      setExecTime(result.data?.executionTime || Date.now() - startTime);
+
+      const updatedElo = result.data?.newElo ?? liveElo;
+      const updatedTier = result.data?.rank ?? liveTier;
+      const eloChange = result.data?.eloChange ?? 0;
+
+      if (result.data?.newElo) {
+        setLiveElo(result.data.newElo);
+        setLiveTier(updatedTier);
+      }
 
       if (result.success) {
         setFailCount(0);
-        let finalOutput = result.data.output || "";
-
-        if (result.data.plots && result.data.plots.length > 0) {
-           setPlots(result.data.plots);
-           setPanelTab("plots");
-        }
-
-        // Gamification XP UI Logic
-        if (result.data.newXP || result.success) {
-          setXpRewardData({
-            xpEarned: 75,
-            totalXp: result.data.newXP || 350,
-            level: result.data.newLevel || 2,
-            msg: result.data.xpMessage || "Task Completed Successfully!"
-          });
-          setTimeout(() => setXpRewardData(null), 5000); 
-        } else if (zoneId && zoneId !== "free-sandbox" && result.data.xpMessage) {
-          finalOutput += `\n\n✅ ${result.data.xpMessage}`;
-        }
-        
-        setOutput(finalOutput || "(no output)");
+        const finalOutput = result.data?.output || "(no output)";
+        setOutput(finalOutput);
         setError(null);
+
+        if (result.data?.plots && result.data.plots.length > 0) {
+          setPlots(result.data.plots);
+          setPanelTab("plots");
+        }
+
+        const nextCompleted =
+          activeMod?.taskId && !completedTaskIds.includes(activeMod.taskId)
+            ? [...completedTaskIds, activeMod.taskId]
+            : completedTaskIds;
+        setCompletedTaskIds(nextCompleted);
+
+        const nextLab = activeMod
+          ? pickAdaptiveModule({
+              currentElo: updatedElo,
+              currentModId: activeMod.taskId,
+              completedIds: nextCompleted,
+              passed: true,
+            })
+          : null;
+        setRecommendedMod(nextLab);
+
+        if (result.data?.xpMessage) {
+          setEloBanner({ passed: true, text: result.data.xpMessage, delta: eloChange });
+        }
+
+        if (activeMod && !result.data?.alreadyCompleted) {
+          setXpRewardData({
+            xpEarned: result.data?.xpEarned || activeMod.xp || 75,
+            totalXp: result.data?.newXP ?? 0,
+            level: result.data?.newLevel ?? 1,
+            newElo: updatedElo,
+            eloChange,
+            tier: updatedTier,
+            nextLab,
+          });
+          setTimeout(() => setXpRewardData(null), 6500);
+        }
       } else {
         const nextFail = failCount + 1;
         setFailCount(nextFail);
-        setError(nextFail >= 2 ? `${result.error || "Execution failed"} — Tip: Click 'AI Review' above for a hint!` : result.error || "Execution failed");
-        setOutput("");
+        setOutput(result.data?.output || "");
+        setError(
+          nextFail >= 2
+            ? `${result.error || "Tests failed"} — Tip: Click 'Hint' or 'AI Review' for guidance!`
+            : result.error || "Execution or auto-grader tests failed."
+        );
+
+        if (result.data?.xpMessage) {
+          setEloBanner({ passed: false, text: result.data.xpMessage, delta: eloChange });
+        }
+
+        // Recommend an easier remedial lab when user fails & Elo drops
+        if (activeMod) {
+          const easierLab = pickAdaptiveModule({
+            currentElo: updatedElo,
+            currentModId: activeMod.taskId,
+            completedIds: completedTaskIds,
+            passed: false,
+          });
+          setRecommendedMod(easierLab);
+        }
       }
     } catch (err) {
-      setError(`Connection Error: ${err.message}`); setOutput("");
+      setError(`Connection Error: ${err.message}`);
+      setOutput("");
     } finally {
       setRunning(false);
     }
@@ -400,6 +516,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   const handleAIReview = async () => {
     setAiLoad(true); setAiNote(""); setError(null); setPanelTab("ai"); setPanelOpen(true);
     if (isMobile) setSidebarOpen(false);
+    setUsedHint(true);
 
     try {
       const response = await fetch(`${BACKEND_URL}/api/workspace/review`, {
@@ -407,9 +524,9 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
         body: JSON.stringify({ code: fileContents[activeFile], language: "python" }),
       });
       const result = await response.json();
-      if (result.success) { setAiNote(formatPlainReview(result.data.review)); setError(null); } 
+      if (result.success) { setAiNote(formatPlainReview(result.data.review)); setError(null); }
       else { setError(result.error || "Review failed"); setAiNote(""); }
-    } catch (err) { setError(`Connection Error: ${err.message}`); setAiNote(""); } 
+    } catch (err) { setError(`Connection Error: ${err.message}`); setAiNote(""); }
     finally { setAiLoad(false); }
   };
 
@@ -419,19 +536,14 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaRecorderRef.current = new MediaRecorder(stream);
       audioChunksRef.current = [];
-
-      mediaRecorderRef.current.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
-
+      mediaRecorderRef.current.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
       mediaRecorderRef.current.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         await sendAudioToBackend(audioBlob);
       };
-
       mediaRecorderRef.current.start();
       setIsRecording(true);
-    } catch (err) {
+    } catch {
       alert("Microphone access denied! Please allow mic permissions.");
     }
   };
@@ -440,7 +552,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop()); 
+      mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
     }
   };
 
@@ -450,19 +562,10 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     try {
       const formData = new FormData();
       formData.append("audio", blob, "question.webm");
-      formData.append("codeContext", fileContents[activeFile]); 
-
-      const response = await fetch(`${BACKEND_URL}/api/workspace/voice-tutor`, {
-        method: "POST",
-        body: formData
-      });
+      formData.append("codeContext", fileContents[activeFile]);
+      const response = await fetch(`${BACKEND_URL}/api/workspace/voice-tutor`, { method: "POST", body: formData });
       const result = await response.json();
-      
-      if (result.success) {
-        setTutorMsg(result.data.reply);
-      } else {
-        setTutorMsg("Error: " + result.error);
-      }
+      setTutorMsg(result.success ? result.data.reply : "Error: " + result.error);
     } catch (err) {
       setTutorMsg("Connection error: " + err.message);
     } finally {
@@ -472,9 +575,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
   // ── Tab Management ──
   const handleFileClick = (name) => {
-    if (!openTabs.includes(name)) {
-      setOpenTabs([...openTabs, name]);
-    }
+    if (!openTabs.includes(name)) setOpenTabs([...openTabs, name]);
     setActiveFile(name);
     setOutput(""); setAiNote(""); setError(null);
     if (isMobile) setSidebarOpen(false);
@@ -482,27 +583,21 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
   const closeTab = (e, name) => {
     e.stopPropagation();
-    const newTabs = openTabs.filter(t => t !== name);
+    const newTabs = openTabs.filter((t) => t !== name);
     setOpenTabs(newTabs);
-    
-    if (activeFile === name) {
-      if (newTabs.length > 0) {
-        setActiveFile(newTabs[newTabs.length - 1]);
-      } else {
-        setActiveFile(""); 
-      }
-    }
+    if (activeFile === name) setActiveFile(newTabs.length > 0 ? newTabs[newTabs.length - 1] : "");
   };
 
   const currentCode = activeFile && fileContents[activeFile] ? fileContents[activeFile] : "";
-  const displayCode = currentCode.length > 10000 && !activeFile.endsWith('.py') 
-    ? currentCode.substring(0, 10000) + "\n\n... [FILE TRUNCATED FOR UI PREVIEW] ..." 
-    : currentCode;
+  const displayCode =
+    currentCode.length > 10000 && !activeFile.endsWith(".py")
+      ? currentCode.substring(0, 10000) + "\n\n... [FILE TRUNCATED FOR UI PREVIEW] ..."
+      : currentCode;
 
   const lineCount = displayCode.split("\n").length;
   const effectiveExplorerW = isMobile ? 0 : sidebarOpen ? explorerW : 0;
   const statusColor = error ? "#EF4444" : output ? "#34D399" : running ? "#F59E0B" : IDE.textDim;
-  const statusText = error ? "Error" : running ? "Running" : output ? "Done" : "Ready";
+  const statusText = error ? "Failed" : running ? "Grading…" : output ? "Passed" : "Ready";
   const outlineBtn = { display: "flex", alignItems: "center", gap: 4, background: "transparent", border: `1px solid ${IDE.border}`, borderRadius: 6, padding: "4px 9px", cursor: "pointer", fontSize: 11, fontWeight: 500 };
 
   return (
@@ -530,32 +625,42 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
           </div>
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, overflow: "hidden" }}>
           <SparkIcon size={12} color="#4F8EF7" />
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: IDE.textDim, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>
-            EduAIQuest — Data Science Colab
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: IDE.text, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {activeMod ? `${activeMod.title} (Elo ${activeMod.task_elo})` : "EduAIQuest — Python Sandbox"}
           </span>
         </div>
 
+        {/* Live Elo Badge */}
         {!isMobile && (
-          <div style={{ position: "absolute", left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6 }}>
-            {isSaving ? (
-               <span style={{ fontSize: 10, color: "#F59E0B", fontWeight: 500 }}>Auto-saving...</span>
-            ) : saved ? (
-               <span style={{ fontSize: 10, color: "#34D399", fontWeight: 600 }}>— Saved to Cloud</span>
-            ) : null}
+          <div style={{ marginLeft: 8, background: "rgba(52,211,153,0.1)", border: "1px solid rgba(52,211,153,0.28)", borderRadius: 99, padding: "2px 10px", fontSize: 10.5, fontWeight: 600, color: "#34D399", whiteSpace: "nowrap" }}>
+            ⚡ Elo {liveElo} · {liveTier}
           </div>
+        )}
+
+        {!isMobile && (isSaving || saved) && (
+          <span style={{ fontSize: 10, color: isSaving ? "#F59E0B" : "#34D399", fontWeight: 500, marginLeft: 6 }}>
+            {isSaving ? "Saving..." : "Saved"}
+          </span>
         )}
 
         {/* Actions */}
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-          <div style={{ background: "rgba(79,142,247,0.12)", color: "#4F8EF7", border: "1px solid rgba(79,142,247,0.28)", borderRadius: 6, padding: "4px 9px", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 5 }}>
-            <span>🐍 Python 3.11</span>
-          </div>
+          {activeMod?.hint && (
+            <button
+              onClick={() => { setUsedHint(true); setShowHintBanner((p) => !p); }}
+              className="ide-btn tb-btn-pad"
+              style={{ ...outlineBtn, color: "#F59E0B", borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}
+            >
+              <BulbIcon size={11} color="#F59E0B" />
+              <span className="tb-label">Hint</span>
+            </button>
+          )}
 
           <button onClick={handleDownload} className="ide-btn tb-btn-pad" style={{ ...outlineBtn, color: IDE.textDim }}>
             <DownloadIcon size={11} color={IDE.textDim} />
-            <span className="tb-label">Export Code</span>
+            <span className="tb-label">Export</span>
           </button>
 
           <button onClick={() => { navigator.clipboard?.writeText(displayCode); setCopied(true); setTimeout(() => setCopied(false), 2200); }} className="ide-btn tb-btn-pad" style={{ ...outlineBtn, color: copied ? "#34D399" : IDE.textDim }}>
@@ -572,7 +677,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
           <button onClick={handleRun} disabled={running} style={{ display: "flex", alignItems: "center", gap: 5, background: running ? "rgba(52,211,153,0.12)" : "#34D399", border: `1px solid ${running ? "rgba(52,211,153,0.3)" : "transparent"}`, borderRadius: 6, padding: "5px 13px", cursor: running ? "default" : "pointer", color: running ? "#34D399" : "#000", fontSize: 11.5, fontWeight: 700, transition: "all 0.15s", whiteSpace: "nowrap" }}>
             {running ? <SpinIcon Icon={ActivityIcon} size={11} color="#34D399" /> : <PlayIcon size={11} color="#000" />}
-            <span className="tb-label">{running ? "Running…" : "Run Notebook"}</span>
+            <span className="tb-label">{running ? "Grading…" : activeMod ? "Run & Grade" : "Run Code"}</span>
           </button>
 
           <div style={{ width: 1, height: 16, background: IDE.border }} />
@@ -583,32 +688,25 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
         </div>
       </div>
 
-      {/* ═══ TAB BAR (Multi-Tab UI) ═══ */}
+      {/* ═══ HINT BANNER ═══ */}
+      {showHintBanner && activeMod?.hint && (
+        <div style={{ background: "rgba(245,158,11,0.1)", borderBottom: "1px solid rgba(245,158,11,0.3)", padding: "7px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, color: "#FCD34D" }}>
+          <span>💡 <strong>Hint:</strong> {activeMod.hint}</span>
+          <button onClick={() => setShowHintBanner(false)} style={{ background: "none", border: "none", color: "#FCD34D", cursor: "pointer" }}><XIcon size={12} color="#FCD34D" /></button>
+        </div>
+      )}
+
+      {/* ═══ TAB BAR ═══ */}
       <div style={{ height: 34, background: IDE.tabBar, borderBottom: `1px solid ${IDE.border}`, display: "flex", alignItems: "flex-end", paddingLeft: sidebarOpen && !isMobile ? effectiveExplorerW + 3 : 0, flexShrink: 0, overflowX: "auto", overflowY: "hidden" }}>
         {openTabs.map((tab) => {
           const isActive = tab === activeFile;
           return (
-            <div 
-              key={tab} 
-              onClick={() => handleFileClick(tab)}
-              style={{ 
-                height: 34, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", 
-                background: isActive ? IDE.tabActive : "transparent", 
-                borderTop: isActive ? "1.5px solid #4F8EF7" : "1.5px solid transparent", 
-                borderRight: `1px solid ${IDE.border}`, flexShrink: 0, cursor: "pointer" 
-              }}
-            >
-              {tab.endsWith('.csv') ? <DatabaseIcon size={11} color={isActive ? "#10B981" : IDE.textDim} /> : <FileIcon size={11} color={isActive ? "#4F8EF7" : IDE.textDim} />}
+            <div key={tab} onClick={() => handleFileClick(tab)} style={{ height: 34, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", background: isActive ? IDE.tabActive : "transparent", borderTop: isActive ? "1.5px solid #4F8EF7" : "1.5px solid transparent", borderRight: `1px solid ${IDE.border}`, flexShrink: 0, cursor: "pointer" }}>
+              {tab.endsWith(".csv") ? <DatabaseIcon size={11} color={isActive ? "#10B981" : IDE.textDim} /> : <FileIcon size={11} color={isActive ? "#4F8EF7" : IDE.textDim} />}
               <span style={{ fontSize: 11.5, color: isActive ? IDE.text : IDE.textDim, whiteSpace: "nowrap" }}>{tab}</span>
-              <button 
-                onClick={(e) => closeTab(e, tab)}
-                style={{ background: "transparent", border: "none", padding: 2, cursor: "pointer", color: IDE.textDim, display: "flex" }}
-                title="Close Tab"
-              >
-                <XIcon size={10} color={IDE.textDim} />
-              </button>
+              <button onClick={(e) => closeTab(e, tab)} style={{ background: "transparent", border: "none", padding: 2, cursor: "pointer", color: IDE.textDim, display: "flex" }} title="Close Tab"><XIcon size={10} color={IDE.textDim} /></button>
             </div>
-          )
+          );
         })}
       </div>
 
@@ -621,13 +719,10 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
           <div style={{ width: isMobile ? 200 : effectiveExplorerW, background: IDE.sidebar, borderRight: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", flexShrink: 0, overflow: "hidden", ...(isMobile ? { position: "absolute", top: 0, left: 0, bottom: 0, zIndex: 11 } : {}) }}>
             <div style={{ padding: "9px 12px 6px", fontSize: 9.5, fontWeight: 700, color: IDE.textDim, textTransform: "uppercase", letterSpacing: "0.1em", borderBottom: `1px solid ${IDE.border}`, flexShrink: 0, userSelect: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span>Workspace</span>
-              
               <div style={{ display: "flex", gap: "8px" }}>
-                  {isMobile && <button onClick={() => setSidebarOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", padding: 2, color: IDE.textDim, display: "flex" }}><XIcon size={12} color={IDE.textDim} /></button>}
-                  <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".csv,.txt,.json,.py" style={{ display: "none" }} />
-                  <button onClick={() => fileInputRef.current.click()} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: 2 }} title="Upload Dataset">
-                    <UploadIcon size={12} color="#10B981" />
-                  </button>
+                {isMobile && <button onClick={() => setSidebarOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", padding: 2, color: IDE.textDim, display: "flex" }}><XIcon size={12} color={IDE.textDim} /></button>}
+                <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".csv,.txt,.json,.py" style={{ display: "none" }} />
+                <button onClick={() => fileInputRef.current.click()} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: 2 }} title="Upload Dataset"><UploadIcon size={12} color="#10B981" /></button>
               </div>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 4 }}>
@@ -644,15 +739,13 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
         {!isMobile && sidebarOpen && <div onMouseDown={() => { hDragActive.current = true; }} style={{ width: 3, flexShrink: 0, cursor: "col-resize", background: "transparent", transition: "background 0.15s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")} />}
 
-        {/* Editor + Panel */}
+        {/* Editor + Bottom Panel */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
           <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
             {activeFile ? (
-               <CodeEditor code={displayCode} onChange={handleCodeChange} onCursorLine={setCursorLine} />
+              <CodeEditor code={displayCode} onChange={handleCodeChange} onCursorLine={setCursorLine} />
             ) : (
-               <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: IDE.textDim, fontSize: 13, background: IDE.editor }}>
-                  Select or Upload a file to view code.
-               </div>
+              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: IDE.textDim, fontSize: 13, background: IDE.editor }}>Select or Upload a file to view code.</div>
             )}
           </div>
 
@@ -662,10 +755,10 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
             <div style={{ height: panelH, background: IDE.panel, borderTop: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", overflow: "hidden", flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "center", height: 32, borderBottom: `1px solid ${IDE.border}`, flexShrink: 0 }}>
                 {[
-                  { id: "terminal", label: "Output", Ic: TerminalIcon }, 
+                  { id: "terminal", label: "Output & Grader", Ic: TerminalIcon },
                   { id: "ai", label: "AI Review", Ic: BrainIcon },
                   { id: "plots", label: "Plots 📊", Ic: ChartIcon },
-                  { id: "tutor", label: "Voice Tutor 🎙️", Ic: MicIcon }
+                  { id: "tutor", label: "Voice Tutor 🎙️", Ic: MicIcon },
                 ].map(({ id, label, Ic }) => {
                   const isActive = panelTab === id;
                   return (
@@ -680,66 +773,74 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
               </div>
 
               <div style={{ flex: 1, overflow: "auto", padding: "10px 16px" }}>
+                {/* Adaptive Elo Feedback & Next/Remedial Lab Switcher */}
+                {eloBanner && (
+                  <div style={{
+                    display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10,
+                    marginBottom: 10, padding: "8px 12px", borderRadius: 6,
+                    background: eloBanner.passed ? "rgba(52,211,153,0.12)" : "rgba(245,158,11,0.12)",
+                    borderLeft: `3px solid ${eloBanner.passed ? "#34D399" : "#F59E0B"}`,
+                  }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: eloBanner.passed ? "#34D399" : "#FBBF24" }}>
+                      {eloBanner.passed ? "✅ " : "📉 "}{eloBanner.text}
+                    </span>
+                    {recommendedMod && (
+                      <button
+                        onClick={() => loadModule(recommendedMod)}
+                        style={{
+                          background: eloBanner.passed ? "#34D399" : "#F59E0B",
+                          color: "#000", border: "none", borderRadius: 5,
+                          padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                        }}
+                      >
+                        {eloBanner.passed ? "Next Lab → " : "Try Easier Lab → "}
+                        {recommendedMod.title} (Elo {recommendedMod.task_elo})
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {error && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, padding: "8px 10px", background: "rgba(248,113,113,0.15)", borderRadius: 6, borderLeft: "3px solid #EF4444" }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 12, padding: "8px 10px", background: "rgba(248,113,113,0.15)", borderRadius: 6, borderLeft: "3px solid #EF4444" }}>
                     <AlertIcon size={14} color="#EF4444" />
-                    <span style={{ fontSize: 12, color: "#EF4444", fontWeight: 500 }}>{error}</span>
+                    <pre style={{ margin: 0, fontSize: 11.5, color: "#FCA5A5", fontFamily: MONO, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{error}</pre>
                   </div>
                 )}
 
                 {panelTab === "terminal" && (
                   <>
                     <pre style={{ margin: 0, fontFamily: MONO, fontSize: isMobile ? 11 : 12, lineHeight: 1.75, color: output ? "#34D399" : IDE.textDim, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {output || (running ? "$ Running Python script…" : "$ Ready — press Run Notebook to execute code.")}
+                      {output || (running ? "$ Executing & grading in isolated Docker sandbox…" : "$ Ready — press Run & Grade to test your solution.")}
                     </pre>
-                    {output && execTime > 0 && <div style={{ marginTop: 8, fontSize: 10, color: IDE.textDim }}>⚡ Execution time: {execTime}ms</div>}
+                    {execTime > 0 && <div style={{ marginTop: 8, fontSize: 10, color: IDE.textDim }}>⚡ Docker Sandbox execution: {execTime}ms</div>}
                   </>
                 )}
 
                 {panelTab === "ai" && (aiLoad ? (
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}><SpinIcon Icon={ActivityIcon} size={13} color="#A78BFA" /><span style={{ fontSize: 12, color: IDE.textDim }}>Reviewing your code…</span></div>
-                  ) : aiNote ? (
-                    <FadeIn><div style={{ fontSize: isMobile ? 12.5 : 13.5, color: "#CDD6F4", lineHeight: 1.85, whiteSpace: "pre-wrap", fontFamily: "'Inter', sans-serif" }}>{aiNote}</div></FadeIn>
-                  ) : (
-                    <span style={{ fontSize: 12, color: IDE.textDim }}>Click "AI Review" to get simple, human-friendly feedback on your Python code.</span>
-                  ))}
-                  
-                {/* Visualizer Image Tab */}
-                {panelTab === "plots" && (
-                   plots.length > 0 ? (
-                      <div style={{ display: "flex", gap: "15px", flexWrap: "wrap", justifyContent: "center" }}>
-                         {plots.map((imgBase64, index) => (
-                             <img key={index} src={`data:image/png;base64,${imgBase64}`} alt={`Plot ${index + 1}`} style={{ maxWidth: "100%", maxHeight: "250px", border: "1px solid #1E2028", borderRadius: "8px", padding: "4px", background: "white" }} />
-                         ))}
-                      </div>
-                   ) : (
-                      <div style={{ color: IDE.textDim, fontSize: 12, textAlign: "center", marginTop: "20px" }}>
-                         No plots generated yet. Write matplotlib code and save as 'output.png' to see charts here!
-                      </div>
-                   )
-                )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}><SpinIcon Icon={ActivityIcon} size={13} color="#A78BFA" /><span style={{ fontSize: 12, color: IDE.textDim }}>Reviewing your code…</span></div>
+                ) : aiNote ? (
+                  <FadeIn><div style={{ fontSize: isMobile ? 12.5 : 13.5, color: "#CDD6F4", lineHeight: 1.85, whiteSpace: "pre-wrap", fontFamily: "'Inter', sans-serif" }}>{aiNote}</div></FadeIn>
+                ) : (
+                  <span style={{ fontSize: 12, color: IDE.textDim }}>Click "AI Review" to get mentor feedback on your Python code.</span>
+                ))}
 
-                {/* Voice Tutor Tab */}
+                {panelTab === "plots" && (plots.length > 0 ? (
+                  <div style={{ display: "flex", gap: "15px", flexWrap: "wrap", justifyContent: "center" }}>
+                    {plots.map((imgBase64, index) => (
+                      <img key={index} src={`data:image/png;base64,${imgBase64}`} alt={`Plot ${index + 1}`} style={{ maxWidth: "100%", maxHeight: "250px", border: "1px solid #1E2028", borderRadius: "8px", padding: "4px", background: "white" }} />
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ color: IDE.textDim, fontSize: 12, textAlign: "center", marginTop: "20px" }}>No plots generated yet.</div>
+                ))}
+
                 {panelTab === "tutor" && (
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", gap: 16, padding: "20px 0" }}>
-                    <button 
-                      onClick={isRecording ? stopRecording : startRecording}
-                      disabled={isProcessing}
-                      style={{ 
-                        width: 64, height: 64, borderRadius: "50%", border: "none", 
-                        background: isRecording ? "rgba(239, 68, 68, 0.2)" : "rgba(79, 142, 247, 0.15)", 
-                        color: isRecording ? "#EF4444" : "#4F8EF7", 
-                        cursor: isProcessing ? "wait" : "pointer",
-                        boxShadow: isRecording ? "0 0 20px rgba(239,68,68,0.4)" : "none",
-                        transition: "all 0.2s ease-in-out", display: "flex", alignItems: "center", justifyContent: "center",
-                        opacity: isProcessing ? 0.5 : 1
-                      }}>
+                    <button onClick={isRecording ? stopRecording : startRecording} disabled={isProcessing} style={{ width: 64, height: 64, borderRadius: "50%", border: "none", background: isRecording ? "rgba(239, 68, 68, 0.2)" : "rgba(79, 142, 247, 0.15)", color: isRecording ? "#EF4444" : "#4F8EF7", cursor: isProcessing ? "wait" : "pointer", boxShadow: isRecording ? "0 0 20px rgba(239,68,68,0.4)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", opacity: isProcessing ? 0.5 : 1 }}>
                       {isProcessing ? <SpinIcon Icon={ActivityIcon} size={28} color="#4F8EF7" /> : <MicIcon size={28} color="currentColor" />}
                     </button>
                     <div style={{ color: IDE.textDim, fontSize: 13, fontWeight: 500 }}>
-                      {isProcessing ? "Analyzing your question..." : 
-                       isRecording ? "Listening... Click again to stop and ask." : 
-                       "Click the mic to ask a question about your code."}
+                      {isProcessing ? "Analyzing your question..." : isRecording ? "Listening... Click again to stop." : "Click the mic to ask a question about your code."}
                     </div>
                     {tutorMsg && (
                       <div style={{ padding: "12px 16px", background: "rgba(167, 139, 250, 0.1)", borderLeft: "3px solid #A78BFA", borderRadius: 4, width: "100%", maxWidth: 600, color: "#CDD6F4", fontSize: 13, lineHeight: 1.6 }}>
@@ -754,39 +855,45 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
         </div>
       </div>
 
-      {/* ═══ GAMIFICATION XP POPUP ═══ */}
+      {/* ═══ LIVE ELO + XP COMPLETION POPUP ═══ */}
       {xpRewardData && (
         <div style={{
           position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)",
-          background: "rgba(10, 11, 14, 0.95)", border: "1px solid #34D399",
-          boxShadow: "0 0 20px rgba(52, 211, 153, 0.2), inset 0 0 10px rgba(52, 211, 153, 0.1)",
-          borderRadius: 12, padding: "24px 32px", zIndex: 1000, display: "flex", 
-          flexDirection: "column", alignItems: "center", gap: 12, backdropFilter: "blur(8px)",
-          animation: "fadeInUp 0.3s ease-out"
+          background: "rgba(10, 11, 14, 0.96)", border: "1px solid #34D399",
+          boxShadow: "0 0 25px rgba(52, 211, 153, 0.22)", borderRadius: 12, padding: "24px 32px",
+          zIndex: 1000, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, backdropFilter: "blur(8px)",
         }}>
-          <style>{`
-            @keyframes fadeInUp { from { opacity: 0; transform: translate(-50%, -40%); } to { opacity: 1; transform: translate(-50%, -50%); } }
-          `}</style>
           <div style={{ background: "rgba(52,211,153,0.15)", borderRadius: "50%", padding: 12 }}>
-            <CheckIcon size={32} color="#34D399" />
+            <CheckIcon size={30} color="#34D399" />
           </div>
-          <h2 style={{ margin: 0, color: "#CDD6F4", fontSize: 22, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase" }}>
-            Task Completed!
-          </h2>
-          <p style={{ margin: 0, color: "#34D399", fontSize: 18, fontWeight: 600, textShadow: "0 0 8px rgba(52,211,153,0.4)" }}>
-            +{xpRewardData.xpEarned} XP Earned
+          <h2 style={{ margin: 0, color: "#CDD6F4", fontSize: 20, fontWeight: 700, textTransform: "uppercase" }}>Lab Passed!</h2>
+          <p style={{ margin: 0, color: "#34D399", fontSize: 16, fontWeight: 600 }}>
+            +{xpRewardData.xpEarned} XP · Elo {xpRewardData.eloChange >= 0 ? "+" : ""}{xpRewardData.eloChange}
           </p>
-          <div style={{ display: "flex", gap: 16, marginTop: 8, padding: "10px 16px", background: "#0F1115", borderRadius: 8, border: "1px solid #1E2028" }}>
-             <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <span style={{ fontSize: 11, color: "#6C7086", textTransform: "uppercase" }}>Total XP</span>
-                <span style={{ fontSize: 16, color: "#4F8EF7", fontWeight: 700 }}>{xpRewardData.totalXp}</span>
-             </div>
-             <div style={{ width: 1, background: "#1E2028" }} />
-             <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <span style={{ fontSize: 11, color: "#6C7086", textTransform: "uppercase" }}>Current Level</span>
-                <span style={{ fontSize: 16, color: "#C678DD", fontWeight: 700 }}>{xpRewardData.level}</span>
-             </div>
+          <div style={{ display: "flex", gap: 16, marginTop: 6, padding: "10px 16px", background: "#0F1115", borderRadius: 8, border: "1px solid #1E2028" }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Elo Rating</span>
+              <span style={{ fontSize: 16, color: "#34D399", fontWeight: 700 }}>{xpRewardData.newElo}</span>
+            </div>
+            <div style={{ width: 1, background: "#1E2028" }} />
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Tier</span>
+              <span style={{ fontSize: 15, color: "#4F8EF7", fontWeight: 700 }}>{xpRewardData.tier}</span>
+            </div>
+            <div style={{ width: 1, background: "#1E2028" }} />
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Level</span>
+              <span style={{ fontSize: 16, color: "#C678DD", fontWeight: 700 }}>{xpRewardData.level}</span>
+            </div>
           </div>
+          {xpRewardData.nextLab && (
+            <button
+              onClick={() => loadModule(xpRewardData.nextLab)}
+              style={{ marginTop: 8, background: "#4F8EF7", color: "#fff", border: "none", borderRadius: 6, padding: "8px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+            >
+              Start Recommended: {xpRewardData.nextLab.title} (Elo {xpRewardData.nextLab.task_elo}) →
+            </button>
+          )}
         </div>
       )}
 
@@ -796,11 +903,11 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}><GitIcon size={9} color="#4F8EF7" /><span style={{ fontSize: 9.5, color: "#4F8EF7", fontWeight: 600 }}>main</span></div>
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}><div style={{ width: 7, height: 7, borderRadius: "50%", background: statusColor }} /><span style={{ fontSize: 9.5, color: IDE.textDim }}>{statusText}</span></div>
         </div>
-
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflow: "hidden" }}>
-          {(isMobile ? [`Ln ${cursorLine}`, `${lineCount} lines`] : ["Python 3.11 (Docker Sandbox)", "UTF-8", `Ln ${cursorLine}`, `${lineCount} lines`]).map((s, i) => <span key={i} style={{ fontSize: 9.5, color: IDE.textDim, whiteSpace: "nowrap" }}>{s}</span>)}
+          {(isMobile ? [`Elo ${liveElo}`, `Ln ${cursorLine}`] : [`Elo ${liveElo} (${liveTier})`, "Docker Sandbox", `Ln ${cursorLine}`, `${lineCount} lines`]).map((s, i) => (
+            <span key={i} style={{ fontSize: 9.5, color: IDE.textDim, whiteSpace: "nowrap" }}>{s}</span>
+          ))}
         </div>
-
         <button onClick={() => setPanelOpen((p) => !p)} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 3, color: IDE.textDim, padding: 0 }}>
           <PanelIcon size={9} color={IDE.textDim} />
           {!isMobile && <span style={{ fontSize: 9.5, color: IDE.textDim }}>Panel</span>}

@@ -18,7 +18,7 @@ export async function processTaskElo({
   userId,
   taskId,
   track, // 'pro' | 'kids'
-  taskElo = 1000,
+  taskElo = 850,
   passed = false,
   hintsUsed = 0,
   ranWithoutCrash = false,
@@ -55,7 +55,7 @@ export async function processTaskElo({
 
   // 3. Already-passed task par duplicate Elo farm na hone dein
   if (alreadyPassed) {
-    const currentElo = profile.elo_rating ?? 1000;
+    const currentElo = profile.elo_rating ?? 850;
     return {
       alreadyCompleted: true,
       previousElo: currentElo,
@@ -71,7 +71,7 @@ export async function processTaskElo({
 
   // 4. Exact Elo & XP calculate karein
   const eloResult = calculateEloUpdate({
-    userElo: profile.elo_rating ?? 1000,
+    userElo: profile.elo_rating ?? 850,
     taskElo: Number(taskElo),
     score,
     completedTasksCount: profile.completed_tasks_count ?? 0,
@@ -153,7 +153,7 @@ export async function getUserEloDashboard(userId) {
       .eq("user_id", userId),
   ]);
 
-  const currentElo = profRes.data?.elo_rating ?? 1000;
+  const currentElo = profRes.data?.elo_rating ?? 850;
   return {
     elo: currentElo,
     tier: profRes.data?.elo_tier || getEloTier(currentElo),
@@ -180,3 +180,4 @@ export async function getAdaptiveRecommendation(userId, tasks = []) {
     recommendedTask,
   };
 }
+
