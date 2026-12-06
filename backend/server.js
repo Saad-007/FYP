@@ -7,17 +7,28 @@ import multer from 'multer'
 import searchRoutes from './routes/searchRoutes.js'
 import chatRoutes from './routes/chatRoutes.js'
 import workspaceRoutes from './routes/workspaceRoutes.js'
+import eloRoutes from './routes/eloRoutes.js'
 
 // Import Controllers
 import { evaluateDrawingImage, chatWithStoryBot, processVoiceChat } from './services/aiService.js'
 
 const app = express()
 
-// Middlewares
+// Middlewares (Localhost + Vercel + Production CORS Fix)
 app.use(cors({
-    origin: ['http://localhost:5173', 'https://aapki-production-site.com'],
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true
+  origin: (origin, callback) => {
+    if (
+      !origin ||
+      origin.startsWith('http://localhost:') ||
+      origin.endsWith('.vercel.app') ||
+      origin === process.env.FRONTEND_URL
+    ) {
+      return callback(null, true)
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`))
+  },
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  credentials: true
 }))
 app.use(express.json({ limit: '50mb' }))
 app.use(express.urlencoded({ limit: '50mb', extended: true }))
@@ -28,9 +39,9 @@ const upload = multer({ storage: multer.memoryStorage() })
 app.use('/api/search', searchRoutes)
 app.use('/api/chat', chatRoutes) // ← CHAT ROUTE
 app.use('/api/workspace', workspaceRoutes)
+app.use('/api/elo', eloRoutes) // ← ADAPTIVE ELO ROUTES
 console.log('✅ Workspace API: POST /api/workspace/execute')
-
-
+console.log('✅ Elo API: /api/elo/record, /api/elo/dashboard/:userId, /api/elo/recommend')
 
 // Drawing Evaluation
 app.post('/api/evaluate-drawing', async (req, res) => {
@@ -75,23 +86,23 @@ app.post('/api/story-voice', upload.single('audio'), async (req, res) => {
     const chatHistory = JSON.parse(req.body.chatHistory || '[]')
     const audioBuffer = req.file?.buffer
 
-  if (!req.file || !audioBuffer || audioBuffer.length === 0) {
-  return res.status(400).json({ error: 'Audio file nahi mili ya empty hai!' })
-}
+    if (!req.file || !audioBuffer || audioBuffer.length === 0) {
+      return res.status(400).json({ error: 'Audio file nahi mili ya empty hai!' })
+    }
 
-  console.log('🎙️ Received audio:', {
-  originalname: req.file.originalname,
-  mimetype: req.file.mimetype,
-  sizeBytes: audioBuffer.length
-})
+    console.log('🎙️ Received audio:', {
+      originalname: req.file.originalname,
+      mimetype: req.file.mimetype,
+      sizeBytes: audioBuffer.length
+    })
 
-// Tiny uploads ko transcription API par na bhejein.
-// 100 bytes sirf ek basic sanity check hai, duration guarantee nahi.
-  if (audioBuffer.length < 100) {
-   return res.status(400).json({
-  error: 'Audio bohat chhoti hai. Dobara record karein.'
-  })
-}
+    // Tiny uploads ko transcription API par na bhejein.
+    // 100 bytes sirf ek basic sanity check hai, duration guarantee nahi.
+    if (audioBuffer.length < 100) {
+      return res.status(400).json({
+        error: 'Audio bohat chhoti hai. Dobara record karein.'
+      })
+    }
 
     const aiResponse = await processVoiceChat(audioBuffer, chatHistory, botName, scenario, language)
     res.status(200).json(aiResponse)
@@ -127,23 +138,23 @@ app.listen(PORT, () => {
   console.log(`✅ Chat API: POST /api/chat`)
   console.log(`✅ Search API: POST /api/search`)
   console.log(`✅ Workspace API: POST /api/workspace/execute`)
+  console.log(`✅ Elo API: /api/elo/*`)
   console.log(`✅ Health: GET /api/health`)
   console.log(`--------------------------------`)
   console.log(`🔑 API KEYS STATUS:`)
   console.log(`📚 GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? '✅ SET' : '❌ MISSING (RAG & Text Chat)'}`)
   console.log(`🎙️ GROQ_API_KEY:   ${process.env.GROQ_API_KEY ? '✅ SET' : '❌ MISSING (Whisper Voice)'}`)
   console.log(`================================\n`)
-});
+})
 
 process.on('unhandledRejection', (err) => {
-    console.error('\n💥 UNHANDLED REJECTION! Server crash detail:');
-    console.error(err.name, err.message);
-    console.error(err.stack);
-});
+  console.error('\n💥 UNHANDLED REJECTION! Server crash detail:')
+  console.error(err.name, err.message)
+  console.error(err.stack)
+})
 
 process.on('uncaughtException', (err) => {
-    console.error('\n💥 UNCAUGHT EXCEPTION! Server crash detail:');
-    console.error(err.name, err.message);
-    console.error(err.stack);
-});
-
+  console.error('\n💥 UNCAUGHT EXCEPTION! Server crash detail:')
+  console.error(err.name, err.message)
+  console.error(err.stack)
+})

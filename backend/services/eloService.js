@@ -1,6 +1,86 @@
+/**
+ * EDU AI-QUEST — Neuro-Adaptive Elo Rating & Task Recommendation Engine
+ */
+
+// 1. Existing export preserved (backward compatible with any existing imports)
 export function calculateNewElo(userRating, taskRating, userScore, kFactor = 32) {
   const expectedScore = 1 / (1 + Math.pow(10, (taskRating - userRating) / 400));
   const newUserRating = Math.round(userRating + kFactor * (userScore - expectedScore));
   const newTaskRating = Math.round(taskRating + kFactor * ((1 - userScore) - (1 - expectedScore)));
   return { newUserRating, newTaskRating };
 }
+
+// 2. Elo Skill Tiers
+export function getEloTier(elo) {
+  if (elo < 950) return "Explorer";
+  if (elo < 1150) return "Builder";
+  if (elo < 1350) return "Practitioner";
+  if (elo < 1500) return "Specialist";
+  return "AI Master";
+}
+
+// 3. Partial Performance Score (S)
+export function computePerformanceScore({
+  passed,
+  hintsUsed = 0,
+  attempts = 1,
+  ranWithoutCrash = false,
+}) {
+  if (passed) {
+    return hintsUsed === 0 && attempts <= 1 ? 1.0 : 0.7;
+  }
+  return ranWithoutCrash ? 0.25 : 0.0;
+}
+
+// 4. Full Dynamic K-Factor Elo + XP Engine
+export function calculateEloUpdate({
+  userElo = 1000,
+  taskElo = 1000,
+  score = 0,
+  completedTasksCount = 0,
+}) {
+  const kFactor = completedTasksCount < 10 ? 32 : completedTasksCount < 30 ? 24 : 16;
+  const expectedScore = 1 / (1 + Math.pow(10, (taskElo - userElo) / 400));
+
+  const { newUserRating, newTaskRating } = calculateNewElo(userElo, taskElo, score, kFactor);
+  const newElo = Math.max(600, newUserRating);
+  const delta = newElo - userElo;
+
+  const xpEarned =
+    score >= 0.7
+      ? Math.round(50 + Math.max(0, (taskElo - 800) / 8) * score)
+      : score > 0
+      ? 15
+      : 5;
+
+  return {
+    previousElo: userElo,
+    newElo,
+    newTaskElo: newTaskRating,
+    delta,
+    expectedScore: Number(expectedScore.toFixed(3)),
+    kFactor,
+    xpEarned,
+    tier: getEloTier(newElo),
+  };
+}
+
+// 5. Zone of Proximal Development Recommender: [userElo - 50, userElo + 100]
+export function selectNextAdaptiveTask(userElo = 1000, allTasks = [], completedTaskIds = []) {
+  const completedSet = new Set(completedTaskIds);
+  const remaining = allTasks.filter((t) => !completedSet.has(t.id));
+
+  if (remaining.length === 0) return null;
+
+  const idealTarget = userElo + 50;
+  const inSweetSpot = remaining.filter(
+    (t) => t.task_elo >= userElo - 50 && t.task_elo <= userElo + 100
+  );
+
+  const pool = inSweetSpot.length > 0 ? inSweetSpot : remaining;
+
+  return pool.sort(
+    (a, b) => Math.abs(a.task_elo - idealTarget) - Math.abs(b.task_elo - idealTarget)
+  )[0];
+}
+
