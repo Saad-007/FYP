@@ -6,7 +6,7 @@ import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-TIMEOUT_SECONDS = 8.0
+TIMEOUT_SECONDS = 20.0
 MARKER = "___EDU_GRADER_JSON___"
 
 RUNNER_TEMPLATE = f'''
@@ -38,8 +38,8 @@ print("\\n" + MARKER + json.dumps(result))
 
 
 def _apply_limits():
-    # Hard CPU time cap (8s) + Max file write cap (2MB)
-    resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
+    # Hard CPU time cap (20s) + Max file write cap (2MB)
+    resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
     resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024 * 1024, 2 * 1024 * 1024))
 
 
@@ -50,7 +50,8 @@ def run_code(code_string, test_script=""):
     env["OPENBLAS_NUM_THREADS"] = "1"
     env["OMP_NUM_THREADS"] = "1"
     env["MKL_NUM_THREADS"] = "1"
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["NUMEXPR_NUM_THREADS"] = "1"
+    env["LOKY_MAX_CPU_COUNT"] = "1"
 
     with tempfile.TemporaryDirectory(prefix="sbx_") as tmpdir:
         with open(os.path.join(tmpdir, "main.py"), "w", encoding="utf-8") as f:
@@ -62,7 +63,7 @@ def run_code(code_string, test_script=""):
 
         try:
             proc = subprocess.run(
-                ["python", "-B", "runner.py"],
+                ["python", "runner.py"],
                 cwd=tmpdir,
                 env=env,
                 capture_output=True,
@@ -113,7 +114,7 @@ def run_code(code_string, test_script=""):
                 "passed": False,
                 "timedOut": True,
                 "output": "",
-                "error": "Timeout Error: Code exceeded 8-second limit (possible infinite loop).",
+                "error": "Timeout Error: Code exceeded 20-second limit (possible infinite loop).",
                 "executionMs": int((time.time() - start) * 1000),
             }
         except Exception as e:

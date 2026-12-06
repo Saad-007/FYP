@@ -48,7 +48,7 @@ export const executeCode = async (req, res) => {
     const executionTime = execution.executionMs ?? Date.now() - startTime;
 
     // Code ran cleanly without syntax/timeout crash, only failed assert grading -> Partial Score (0.25)
-    const ranWithoutCrash = !passed && !timedOut && stderr.includes("AssertionError");
+    const ranWithoutCrash = !passed && !timedOut && (stderr.includes("AssertionError") || stderr.includes("Test Failed"));
 
     // ─── 2. ADAPTIVE ELO ENGINE (RUNS ON BOTH PASS AND FAIL) ────────────────
     let eloPayload = {

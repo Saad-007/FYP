@@ -2,7 +2,7 @@ const SANDBOX_URL = process.env.SANDBOX_URL || "http://python_sandbox:8000";
 
 export async function runPythonSandbox({ userCode, testScript = "" }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 25000); // 25 seconds timeout
 
   try {
     const response = await fetch(SANDBOX_URL, {

@@ -435,6 +435,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
       if (result.data?.newElo) {
         setLiveElo(result.data.newElo);
         setLiveTier(updatedTier);
+        window.dispatchEvent(new Event("eduai-elo-updated"));
       }
 
       if (result.success) {

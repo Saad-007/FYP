@@ -33,6 +33,7 @@ export function computePerformanceScore({
 }
 
 // 4. Full Dynamic K-Factor Elo + XP Engine (Beginner Start = 850)
+// 4. Full Dynamic K-Factor Elo + XP Engine (Beginner Start = 850)
 export function calculateEloUpdate({
   userElo = 850,
   taskElo = 850,
@@ -43,7 +44,13 @@ export function calculateEloUpdate({
   const expectedScore = 1 / (1 + Math.pow(10, (taskElo - userElo) / 400));
 
   const { newUserRating, newTaskRating } = calculateNewElo(userElo, taskElo, score, kFactor);
-  const newElo = Math.max(600, newUserRating);
+
+  // ✅ NEW LINES: Pass karne par (score >= 0.7) Elo kabhi minus ya 0 nahi hoga
+  let newElo = Math.max(600, newUserRating);
+  if (score >= 0.7 && newElo <= userElo) {
+    newElo = userElo + 1;
+  }
+
   const delta = newElo - userElo;
 
   const xpEarned =

@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "../config/supabase.js";
 import {
   calculateEloUpdate,
   computePerformanceScore,
@@ -6,13 +6,44 @@ import {
   selectNextAdaptiveTask,
 } from "./eloService.js";
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_KEY ||
-  process.env.SUPABASE_ANON_KEY;
+async function fetchCurrentUserStats(userId) {
+  // 1. Pehle profiles check karein
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("elo_rating, xp, level, completed_tasks_count")
+    .eq("id", userId)
+    .maybeSingle();
 
-const supabase = createClient(supabaseUrl, supabaseKey);
+  if (profile) {
+    return {
+      elo: profile.elo_rating ?? 850,
+      xp: profile.xp ?? 0,
+      level: profile.level ?? 1,
+      completedCount: profile.completed_tasks_count ?? 0,
+    };
+  }
+
+  // 2. Fallback: agar profiles par RLS ho ya row missing ho, pro_progress + elo_history se uthayein
+  const [{ data: prog }, { count: doneCount }] = await Promise.all([
+    supabase
+      .from("pro_progress")
+      .select("elo_rating, total_xp, level")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("user_task_progress")
+      .select("task_id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("passed", true),
+  ]);
+
+  return {
+    elo: prog?.elo_rating ?? 850,
+    xp: prog?.total_xp ?? 0,
+    level: prog?.level ?? 1,
+    completedCount: doneCount ?? 0,
+  };
+}
 
 export async function processTaskElo({
   userId,
@@ -24,16 +55,8 @@ export async function processTaskElo({
   ranWithoutCrash = false,
   executionMs = 0,
 }) {
-  // 1. Current user profile fetch karein
-  const { data: profile, error: profErr } = await supabase
-    .from("profiles")
-    .select("elo_rating, xp, level, completed_tasks_count")
-    .eq("id", userId)
-    .single();
-
-  if (profErr || !profile) {
-    throw new Error(`Profile not found for user ${userId}: ${profErr?.message}`);
-  }
+  // 1. Current stats fetch karein (never crashes on RLS)
+  const current = await fetchCurrentUserStats(userId);
 
   // 2. Existing task attempts check karein
   const { data: existing } = await supabase
@@ -55,33 +78,32 @@ export async function processTaskElo({
 
   // 3. Already-passed task par duplicate Elo farm na hone dein
   if (alreadyPassed) {
-    const currentElo = profile.elo_rating ?? 850;
     return {
       alreadyCompleted: true,
-      previousElo: currentElo,
-      newElo: currentElo,
+      previousElo: current.elo,
+      newElo: current.elo,
       delta: 0,
       xpEarned: 0,
-      newXp: profile.xp ?? 0,
-      newLevel: profile.level ?? 1,
-      tier: getEloTier(currentElo),
+      newXp: current.xp,
+      newLevel: current.level,
+      tier: getEloTier(current.elo),
       score,
     };
   }
 
   // 4. Exact Elo & XP calculate karein
   const eloResult = calculateEloUpdate({
-    userElo: profile.elo_rating ?? 850,
+    userElo: current.elo,
     taskElo: Number(taskElo),
     score,
-    completedTasksCount: profile.completed_tasks_count ?? 0,
+    completedTasksCount: current.completedCount,
   });
 
-  const newXp = (profile.xp ?? 0) + eloResult.xpEarned;
+  const newXp = current.xp + eloResult.xpEarned;
   const newLevel = Math.floor(newXp / 250) + 1;
-  const newCompletedCount = (profile.completed_tasks_count ?? 0) + (passed ? 1 : 0);
+  const newCompletedCount = current.completedCount + (passed ? 1 : 0);
 
-  // 5. Teeno tables parallel update karein
+  // 5. Tables update karein
   const [profRes, histRes, progRes] = await Promise.all([
     supabase
       .from("profiles")
@@ -136,12 +158,8 @@ export async function processTaskElo({
 }
 
 export async function getUserEloDashboard(userId) {
-  const [profRes, histRes, progRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("elo_rating, elo_tier, xp, level, completed_tasks_count")
-      .eq("id", userId)
-      .single(),
+  const [current, histRes, progRes] = await Promise.all([
+    fetchCurrentUserStats(userId),
     supabase
       .from("elo_history")
       .select("task_id, track, task_elo, score_s, expected_e, k_factor, elo_before, elo_after, delta, xp_earned, recorded_at")
@@ -153,13 +171,12 @@ export async function getUserEloDashboard(userId) {
       .eq("user_id", userId),
   ]);
 
-  const currentElo = profRes.data?.elo_rating ?? 850;
   return {
-    elo: currentElo,
-    tier: profRes.data?.elo_tier || getEloTier(currentElo),
-    xp: profRes.data?.xp ?? 0,
-    level: profRes.data?.level ?? 1,
-    completedTasksCount: profRes.data?.completed_tasks_count ?? 0,
+    elo: current.elo,
+    tier: getEloTier(current.elo),
+    xp: current.xp,
+    level: current.level,
+    completedTasksCount: current.completedCount,
     completedTaskIds: (progRes.data || []).filter((p) => p.passed).map((p) => p.task_id),
     history: histRes.data || [],
   };
@@ -180,4 +197,3 @@ export async function getAdaptiveRecommendation(userId, tasks = []) {
     recommendedTask,
   };
 }
-
