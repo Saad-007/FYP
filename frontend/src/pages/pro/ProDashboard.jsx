@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
@@ -7,19 +7,16 @@ import { ThemeProvider, useTheme } from './data/ThemeContext'
 import Sidebar     from './components/Sidebar'
 import Topbar      from './components/Topbar'
 import { Spinner } from './components/UI'
-import ChatUI from "../../components/ChatUI";
+import ChatUI      from '../../components/ChatUI'
 
-import Overview     from './views/Overview'
-import LearningPath from './views/LearningPath'
-import AIWorkspace  from './views/AIWorkspace'
-import RagTheoryModal from './views/RagTheoryModal' // NAYA: Import RAG Modal
-
-import Analytics    from './views/Analytics'
-import Achievements from './views/Achievements'
+import Overview       from './views/Overview'
+import LearningPath   from './views/LearningPath'
+import AIWorkspace    from './views/AIWorkspace'
+import RagTheoryModal from './views/RagTheoryModal'
+import Analytics      from './views/Analytics'
+import Achievements   from './views/Achievements'
 
 import { CAREER_TRACKS } from './data/constants'
-
-const XP = 4850, XP_MAX = 6000, LEVEL = 12, STREAK = 8
 
 function useWindowWidth() {
   const [w, setW] = useState(() => window.innerWidth)
@@ -33,25 +30,57 @@ function useWindowWidth() {
 
 function Shell({ profile }) {
   const navigate = useNavigate()
-  const { C, isDark } = useTheme()
+  const { C } = useTheme()
   const width = useWindowWidth()
   const isMobile = width < 768
 
-  const [view, setView]               = useState('overview')
-  const [workspaceZone, setWorkspaceZone] = useState(null) // NAYA: Boolean ki jagah zoneId store karega
-  const [theoryZone, setTheoryZone]       = useState(null) // NAYA: RAG Modal ke liye zone object
-  const [workspaceOpen, setWorkspace] = useState(false)
-  const [track, setTrack]             = useState(CAREER_TRACKS[0])
-  const [trackOpen, setTrackOpen]     = useState(false)
-  const [collapsed, setCollapsed]     = useState(false)
-  const [mobileMenuOpen, setMobileMenu] = useState(false)
+  const [view, setView]                   = useState('overview')
+  const [workspaceZone, setWorkspaceZone] = useState(null)
+  const [theoryZone, setTheoryZone]       = useState(null)
+  const [track, setTrack]                 = useState(CAREER_TRACKS[0])
+  const [trackOpen, setTrackOpen]         = useState(false)
+  const [collapsed, setCollapsed]         = useState(false)
+  const [mobileMenuOpen, setMobileMenu]   = useState(false)
+
+  // Live XP, Level, Elo & Streak state from Supabase
+  const [xp, setXp]         = useState(0)
+  const [level, setLevel]   = useState(1)
+  const [streak, setStreak] = useState(1)
+  const [elo, setElo]       = useState(1000)
+  const xpMax               = level * 500
+
+  const fetchProgress = useCallback(async () => {
+    if (!profile?.id) return
+    const { data } = await supabase
+      .from('pro_progress')
+      .select('*')
+      .eq('user_id', profile.id)
+      .maybeSingle()
+
+    if (data) {
+      setXp(data.total_xp ?? 0)
+      setLevel(data.level ?? 1)
+      setStreak(data.streak ?? 1)
+      setElo(data.elo_rating ?? 1000)
+    }
+  }, [profile?.id])
+
+  useEffect(() => {
+    fetchProgress()
+  }, [fetchProgress])
 
   const handleNav = id => {
-    if (id === 'workspace') { setWorkspace(true); return }
+    if (id === 'workspace' || id === 'ai-workspace') {
+      setWorkspaceZone('free-sandbox')
+      return
+    }
     setView(id)
   }
 
-  const handleLogout = async () => { await supabase.auth.signOut(); navigate('/') }
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    navigate('/')
+  }
 
   return (
     <div style={{
@@ -69,32 +98,29 @@ function Shell({ profile }) {
         button, input, textarea, select { font-family: inherit; }
       `}</style>
 
-      {/* Desktop sidebar */}
       {!isMobile && (
         <Sidebar
           activeView={view} onNav={handleNav}
-          profile={profile} level={LEVEL} onLogout={handleLogout}
+          profile={profile} level={level} onLogout={handleLogout}
           collapsed={collapsed} onToggle={() => setCollapsed(p => !p)}
         />
       )}
 
-      {/* Mobile overlay sidebar */}
       {isMobile && (
         <Sidebar
           activeView={view} onNav={handleNav}
-          profile={profile} level={LEVEL} onLogout={handleLogout}
+          profile={profile} level={level} onLogout={handleLogout}
           collapsed={false} onToggle={() => {}}
           mobileOpen={mobileMenuOpen}
           onMobileClose={() => setMobileMenu(false)}
         />
       )}
 
-      {/* Main column */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
         <Topbar
           track={track} trackOpen={trackOpen} setTrackOpen={setTrackOpen}
           onTrackSelect={t => { setTrack(t); setTrackOpen(false) }}
-          xp={XP} xpMax={XP_MAX} streak={STREAK} level={LEVEL}
+          xp={xp} xpMax={xpMax} streak={streak} level={level} elo={elo}
           isMobile={isMobile}
           onMobileMenuOpen={() => setMobileMenu(true)}
         />
@@ -108,11 +134,25 @@ function Shell({ profile }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
             >
-              {/* NAYA: onOpenWorkspace aur onOpenTheory pass kiya */}
-              {view === 'overview'     && <Overview track={track} profile={profile} xp={XP} streak={STREAK} level={LEVEL} onOpenWorkspace={(id) => setWorkspaceZone(id)} onOpenTheory={(zone) => setTheoryZone(zone)} />}
-              {view === 'learning'     && <LearningPath track={track} onOpenWorkspace={(id) => setWorkspaceZone(id)} onOpenTheory={(zone) => setTheoryZone(zone)} />}
-              {view === 'overview'     && <Overview track={track} profile={profile} xp={XP} streak={STREAK} level={LEVEL} onOpenWorkspace={() => setWorkspace(true)} />}
-              {view === 'learning'     && <LearningPath track={track} onOpenWorkspace={() => setWorkspace(true)} />}
+              {view === 'overview' && (
+                <Overview
+                  track={track}
+                  profile={profile}
+                  xp={xp}
+                  streak={streak}
+                  level={level}
+                  elo={elo}
+                  onOpenWorkspace={(id) => setWorkspaceZone(id || 'free-sandbox')}
+                  onOpenTheory={(zone) => setTheoryZone(zone)}
+                />
+              )}
+              {view === 'learning' && (
+                <LearningPath
+                  track={track}
+                  onOpenWorkspace={(id) => setWorkspaceZone(id || 'free-sandbox')}
+                  onOpenTheory={(zone) => setTheoryZone(zone)}
+                />
+              )}
               {view === 'analytics'    && <Analytics />}
               {view === 'achievements' && <Achievements />}
               {view === 'chat'         && <ChatUI />}
@@ -121,39 +161,30 @@ function Shell({ profile }) {
         </main>
       </div>
 
-      {/* NAYA: Modals ko conditionally render karna aur props pass karna */}
       <AnimatePresence>
-        {(workspaceZone || view === 'ai-workspace' || view === 'workspace') && (
-          <AIWorkspace 
+        {workspaceZone && (
+          <AIWorkspace
             onClose={() => {
-              setWorkspaceZone(null);
-              // Agar sidebar se khola tha, toh close hone par wapis overview par bhej dein
-              if (view === 'ai-workspace' || view === 'workspace') {
-                setView('overview');
-              }
-            }} 
-            // Agar direct sidebar se khola hai, toh zoneId 'free-sandbox' jayega
-            zoneId={workspaceZone || 'free-sandbox'} 
-            userId={profile?.id} 
-          />
-        )}
-      </AnimatePresence>
-      
-      <AnimatePresence>
-        {theoryZone && (
-          <RagTheoryModal 
-            zone={theoryZone} 
-            onClose={() => setTheoryZone(null)} 
-            onComplete={(zoneId) => {
-              setTheoryZone(null); // Theory modal band karein
-              setWorkspaceZone(zoneId); // Direct code editor open kar dein
-            }} 
+              setWorkspaceZone(null)
+              fetchProgress()
+            }}
+            zoneId={workspaceZone}
+            userId={profile?.id}
           />
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {workspaceOpen && <AIWorkspace onClose={() => setWorkspace(false)} />}
+        {theoryZone && (
+          <RagTheoryModal
+            zone={theoryZone}
+            onClose={() => setTheoryZone(null)}
+            onComplete={(zoneId) => {
+              setTheoryZone(null)
+              setWorkspaceZone(zoneId)
+            }}
+          />
+        )}
       </AnimatePresence>
     </div>
   )

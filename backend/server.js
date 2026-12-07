@@ -7,7 +7,7 @@ import multer from 'multer'
 import searchRoutes from './routes/searchRoutes.js'
 import chatRoutes from './routes/chatRoutes.js'
 import workspaceRoutes from './routes/workspaceRoutes.js'
-
+const { botName, scenario, language, mode } = req.body
 
 
 // Import Controllers
@@ -27,7 +27,7 @@ app.use('/api/search', searchRoutes)
 app.use('/api/chat', chatRoutes) // ← CHAT ROUTE
 app.use('/api/workspace', workspaceRoutes)
 console.log('✅ Workspace API: POST /api/workspace/execute')
-
+const aiResponse = await processVoiceChat(audioBuffer, chatHistory, botName, scenario, language, mode)
 
 // Drawing Evaluation
 app.post('/api/evaluate-drawing', async (req, res) => {

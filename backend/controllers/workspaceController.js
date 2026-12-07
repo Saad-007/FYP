@@ -1,343 +1,185 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { spawn } from "child_process";
-import { promises as fs } from "fs";
-import os from "os";
-import path from "path";
-import crypto from "crypto";
-import * as sandboxService from "../services/sandboxService.js";
 import { supabase } from "../config/supabase.js";
+import { generateWithFallback } from "../services/aiService.js";
+import { runPythonSandbox } from "../services/dockerRunner.js";
+import { processTaskElo } from "../services/eloSync.js";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-
-// ── Config ──────────────────────────────────────────────────────────────
-const TIMEOUT_MS = 5000; // 5s execution limit
-const MAX_OUTPUT_CHARS = 20000; // guard against runaway output
-const PYTHON_BIN = process.platform === "win32" ? "py" : "python3";
-
-// ── Helpers ─────────────────────────────────────────────────────────────
-
-// Runs a command with args, enforcing a timeout, and returns {stdout, stderr, timedOut, exitCode}
-function runProcess(cmd, args, options = {}) {
-  return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    let settled = false;
-
-    const child = spawn(cmd, args, { cwd: options.cwd, shell: false });
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      // Kill the whole process; on Windows this is enough since we didn't use shell:true
-      child.kill("SIGKILL");
-    }, options.timeoutMs || TIMEOUT_MS);
-
-    child.stdout.on("data", (d) => {
-      if (stdout.length < MAX_OUTPUT_CHARS) stdout += d.toString();
-    });
-    child.stderr.on("data", (d) => {
-      if (stderr.length < MAX_OUTPUT_CHARS) stderr += d.toString();
-    });
-
-    child.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({
-        stdout,
-        stderr: `${stderr}\n${err.message}`,
-        timedOut,
-        exitCode: -1,
-      });
-    });
-
-    child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ stdout, stderr, timedOut, exitCode: code });
-    });
-  });
-}
-
-// Extracts the public class name from Java source so the file can be named correctly
-function extractJavaClassName(code) {
-  const match = code.match(/public\s+class\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
-  return match ? match[1] : "Main";
-}
-
-async function makeTempDir() {
-  const dir = path.join(os.tmpdir(), `workspace_${crypto.randomUUID()}`);
-  await fs.mkdir(dir, { recursive: true });
-  return dir;
-}
-
-async function cleanupDir(dir) {
-  try {
-    await fs.rm(dir, { recursive: true, force: true });
-  } catch (e) {
-    console.error("Cleanup failed for", dir, e.message);
-  }
-}
-
-// ── Language runners ───────────────────────────────────────────────────
-
-async function runPython(code) {
-  const dir = await makeTempDir();
-  const file = path.join(dir, "main.py");
-  await fs.writeFile(file, code, "utf-8");
-  try {
-    const result = await runProcess(PYTHON_BIN, [file], { cwd: dir });
-    return result;
-  } finally {
-    await cleanupDir(dir);
-  }
-}
-
-async function runJavaScript(code) {
-  const dir = await makeTempDir();
-  const file = path.join(dir, "script.js");
-  await fs.writeFile(file, code, "utf-8");
-  try {
-    const result = await runProcess("node", [file], { cwd: dir });
-    return result;
-  } finally {
-    await cleanupDir(dir);
-  }
-}
-
-async function runJava(code) {
-  const dir = await makeTempDir();
-  const className = extractJavaClassName(code);
-  const file = path.join(dir, `${className}.java`);
-  await fs.writeFile(file, code, "utf-8");
-  try {
-    // Compile first
-    const compile = await runProcess("javac", [file], {
-      cwd: dir,
-      timeoutMs: TIMEOUT_MS,
-    });
-    if (compile.exitCode !== 0 || compile.timedOut) {
-      return {
-        stdout: "",
-        stderr: compile.timedOut ? "Compilation timed out" : compile.stderr,
-        timedOut: compile.timedOut,
-        exitCode: compile.exitCode,
-      };
-    }
-    // Then run
-    const run = await runProcess("java", ["-cp", dir, className], {
-      cwd: dir,
-      timeoutMs: TIMEOUT_MS,
-    });
-    return run;
-  } finally {
-    await cleanupDir(dir);
-  }
-}
-
-const RUNNERS = {
-  python: runPython,
-  javascript: runJavaScript,
-  java: runJava,
-};
-
-// ── Controllers ─────────────────────────────────────────────────────────
+// ── Execute Python Code via Hardened HTTP Docker Sandbox + Adaptive Elo ─────
 export const executeCode = async (req, res) => {
-  console.log("FRONTEND REQ BODY:", req.body);
   const startTime = Date.now();
+
   try {
-    // Frontend se zoneId, userId, aur xpReward ko extract karein
     const {
       code,
-      language,
+      language = "python",
       sessionId,
       zoneId,
       userId,
-      xpReward = 75,
+      xpReward = 100,
+      taskDifficultyElo = 850,
+      testScript = "",
+      usedHint = false,
+      hintsUsed = 0,
     } = req.body;
 
-    if (!code || !language) {
+    if (!code) {
       return res.status(400).json({
         success: false,
-        error: "Code and language are required",
+        error: "Python code is required",
       });
     }
 
-    // Python ke liye Sandbox use karein
-    if (language === "python" || language === "py") {
-      const result = await sandboxService.executeStudentCode(code);
-      const executionTime = Date.now() - startTime;
+    if (language.toLowerCase() !== "python" && language.toLowerCase() !== "py") {
+      return res.status(400).json({
+        success: false,
+        error: "Only Python is supported in EduAIQuest Pro Workspace.",
+      });
+    }
 
-      if (result.success) {
-        let newXP = null;
-        let newLevel = null;
-        let xpMessage = null;
+    // ─── 1. RUN IN ISOLATED PYTHON_SANDBOX CONTAINER ────────────────────────
+    const execution = await runPythonSandbox({
+      userCode: code,
+      testScript: testScript || "",
+    });
 
-        // Agar user logged in hai aur zoneId maujood hai, toh Supabase update karein
-        if (userId && zoneId) {
-          // 1. Check karein ke task pehle se completed toh nahi hai
-          const { data: existingTask } = await supabase
-            .from("completed_tasks")
-            .select("*")
-            .eq("user_id", userId)
-            .eq("zone_id", zoneId)
-            .maybeSingle();
-          if (!existingTask) {
-            // YAHAN CHANGE KIYA HAI: insertErr ko capture kiya aur zone_id ko String banaya
-            const { error: insertErr } = await supabase
-              .from("completed_tasks")
-              .insert([
-                {
-                  user_id: userId,
-                  zone_id: String(zoneId), // Zone ID ko Text mein convert kar diya
-                  task_type: "practical", // Task type add kar diya
-                },
-              ]);
+    const passed = Boolean(execution.passed ?? execution.success);
+    const stdout = execution.stdout ?? execution.output ?? "";
+    const stderr = execution.stderr ?? execution.error ?? "";
+    const timedOut = Boolean(execution.timedOut);
+    const executionTime = execution.executionMs ?? Date.now() - startTime;
 
-            // Agar koi error aaya toh terminal mein dikhayega
-            if (insertErr) {
-              console.error("Insert task error:", insertErr.message);
-            }
-            // User ki current progress fetch karein
-            const { data: progress } = await supabase
-              .from("pro_progress")
-              .select("*")
-              .eq("user_id", userId)
-              .maybeSingle();
-            const currentXP = progress ? progress.total_xp : 0;
-            newXP = currentXP + xpReward;
-            newLevel = Math.floor(newXP / 500) + 1; // Level calculation formula
-            if (progress) {
-              await supabase
-                .from("pro_progress")
-                .update({ total_xp: newXP, level: newLevel })
-                .eq("user_id", userId);
-            } else {
-              await supabase.from("pro_progress").insert({
-                user_id: userId,
-                total_xp: newXP,
-                level: newLevel,
-                current_track: "data_scientist",
-              });
-            }
+    // Code ran cleanly without syntax/timeout crash, only failed assert grading -> Partial Score (0.25)
+    const ranWithoutCrash = !passed && !timedOut && (stderr.includes("AssertionError") || stderr.includes("Test Failed"));
 
-            xpMessage = `Awesome! You earned ${xpReward} XP.`;
-          } else {
-            xpMessage = `Task already completed!`;
-          }
+    // ─── 2. ADAPTIVE ELO ENGINE (RUNS ON BOTH PASS AND FAIL) ────────────────
+    let eloPayload = {
+      newXP: null,
+      xpEarned: 0,
+      newLevel: null,
+      newElo: null,
+      previousElo: null,
+      eloChange: 0,
+      rank: null,
+      alreadyCompleted: false,
+      xpMessage: null,
+    };
+
+    const isGradedTask = Boolean(userId && zoneId && zoneId !== "free-sandbox");
+
+    if (isGradedTask) {
+      try {
+        const eloResult = await processTaskElo({
+          userId,
+          taskId: String(zoneId),
+          track: "pro",
+          taskElo: Number(taskDifficultyElo) || 850,
+          passed,
+          hintsUsed: Number(hintsUsed) || (usedHint ? 1 : 0),
+          ranWithoutCrash,
+          executionMs: executionTime,
+        });
+
+        eloPayload = {
+          newXP: eloResult.newXp ?? null,
+          xpEarned: eloResult.xpEarned ?? 0,
+          newLevel: eloResult.newLevel ?? null,
+          newElo: eloResult.newElo ?? null,
+          previousElo: eloResult.previousElo ?? null,
+          eloChange: eloResult.delta ?? 0,
+          rank: eloResult.tier ?? "Explorer",
+          alreadyCompleted: Boolean(eloResult.alreadyCompleted),
+          xpMessage: eloResult.alreadyCompleted
+            ? "Task already completed! (Practice run — Elo unchanged)"
+            : passed
+            ? `Lab Passed! +${eloResult.xpEarned} XP | Elo ${eloResult.delta >= 0 ? "+" : ""}${eloResult.delta} (${eloResult.newElo} · ${eloResult.tier})`
+            : `Tests Failed | Elo ${eloResult.delta >= 0 ? "+" : ""}${eloResult.delta} (${eloResult.newElo} · ${eloResult.tier}) — Adjusting next lab difficulty`,
+        };
+
+        // Backward-compatible sync for existing pro_progress & completed_tasks tables
+        const today = new Date().toISOString().split("T")[0];
+        const { data: existingProg } = await supabase
+          .from("pro_progress")
+          .select("user_id, streak")
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        if (existingProg) {
+          await supabase
+            .from("pro_progress")
+            .update({
+              total_xp: eloResult.newXp,
+              level: eloResult.newLevel,
+              elo_rating: eloResult.newElo,
+              last_active_date: today,
+            })
+            .eq("user_id", userId);
+        } else {
+          await supabase.from("pro_progress").insert({
+            user_id: userId,
+            total_xp: eloResult.newXp,
+            level: eloResult.newLevel,
+            elo_rating: eloResult.newElo,
+            streak: 1,
+            last_active_date: today,
+            current_track: "data_scientist",
+          });
         }
 
-        return res.status(200).json({
-          success: true,
-          data: {
-            output: result.output.trim() || "(no output)",
-            error: null,
-            executionTime,
-            language,
-            status: "success",
-            sessionId: sessionId || `session_${Date.now()}`,
-            newXP,
-            newLevel,
-            xpMessage,
-          },
-        });
-      } else {
-        return res.status(200).json({
-          success: false,
-          error: result.error || "Execution failed",
-          data: {
-            executionTime,
-            language,
-            sessionId: sessionId || `session_${Date.now()}`,
-          },
-        });
+        if (passed && !eloResult.alreadyCompleted) {
+          const { data: existingCompleted } = await supabase
+            .from("completed_tasks")
+            .select("zone_id")
+            .eq("user_id", userId)
+            .eq("zone_id", String(zoneId))
+            .maybeSingle();
+
+          if (!existingCompleted) {
+            await supabase.from("completed_tasks").insert([
+              { user_id: userId, zone_id: String(zoneId), task_type: "practical" },
+            ]);
+          }
+        }
+      } catch (eloErr) {
+        console.error("⚠️ Elo Sync Warning (non-fatal):", eloErr.message);
       }
     }
 
-    // Python ke liye Sandbox use karein
-    if (language === "python" || language === "py") {
-      const result = await sandboxService.executeStudentCode(code);
-      const executionTime = Date.now() - startTime;
-
-      if (result.success) {
-        return res.status(200).json({
-          success: true,
-          data: {
-            output: result.output.trim() || "(no output)",
-            error: null,
-            executionTime,
-            language,
-            status: "success",
-            sessionId: sessionId || `session_${Date.now()}`,
-          },
-        });
-      } else {
-        return res.status(200).json({
-          success: false,
-          error: result.error || "Execution failed",
-          data: {
-            executionTime,
-            language,
-            sessionId: sessionId || `session_${Date.now()}`,
-          },
-        });
-      }
-    }
-
-    // Baqi languages ke liye purana logic (Javascript/Java)
-    const runner = RUNNERS[language];
-    if (!runner) {
-      return res.status(400).json({
-        success: false,
-        error: `Unsupported language: ${language}`,
+    // ─── 3. RESPONSE ────────────────────────────────────────────────────────
+    if (passed) {
+      return res.status(200).json({
+        success: true,
+        passed: true,
+        data: {
+          output: stdout.trim() || "(no output)",
+          plots: execution.plots || [],
+          error: null,
+          executionTime,
+          language: "python",
+          status: "success",
+          sessionId: sessionId || `session_${Date.now()}`,
+          ...eloPayload,
+        },
       });
-    }
-
-    const { stdout, stderr, timedOut, exitCode } = await runner(code);
-    const executionTime = Date.now() - startTime;
-
-    if (timedOut) {
+    } else {
       return res.status(200).json({
         success: false,
-        error: `Execution timed out (${TIMEOUT_MS / 1000}s limit)`,
+        passed: false,
+        timedOut,
+        error: stderr.trim() || "Execution or auto-grader tests failed.",
         data: {
+          output: stdout.trim() || "",
           executionTime,
-          language,
+          language: "python",
+          status: timedOut ? "timeout" : "failed",
           sessionId: sessionId || `session_${Date.now()}`,
+          ...eloPayload,
         },
       });
     }
-
-    if (exitCode !== 0) {
-      return res.status(200).json({
-        success: false,
-        error: stderr.trim() || `Process exited with code ${exitCode}`,
-        data: {
-          executionTime,
-          language,
-          sessionId: sessionId || `session_${Date.now()}`,
-        },
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        output: stdout.trim() || "(no output)",
-        error: null,
-        executionTime,
-        language,
-        status: "success",
-        sessionId: sessionId || `session_${Date.now()}`,
-      },
-      timestamp: new Date().toISOString(),
-    });
   } catch (error) {
     console.error("Code Execution Error:", error);
     return res.status(500).json({
       success: false,
-      error: "Failed to execute code",
+      error: "Failed to execute Python code",
       details: error.message,
     });
   }
@@ -345,38 +187,59 @@ export const executeCode = async (req, res) => {
 
 export const reviewCode = async (req, res) => {
   try {
-    const { code, language } = req.body;
+    const { code } = req.body;
 
     if (!code) {
       return res.status(400).json({
         success: false,
-        error: "Code is required",
+        error: "Python code is required",
       });
     }
 
-    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" });
+    const prompt = `You are a friendly and supportive human Python mentor. Review the student's Python code below in simple, conversational English.
 
-    const prompt = `You are an expert AI programming tutor. Review this ${language} code and provide:
-1. A brief assessment (2-3 sentences)
-2. 2-3 specific improvements (bullet points)
-3. One best practice tip
-4. A difficulty rating (Beginner/Intermediate/Advanced)
+IMPORTANT FORMATTING RULES:
+- Do NOT use any Markdown symbols at all (no #, no *, no **, no backticks \`).
+- Write in clean, natural plain text only.
 
-Code:
-\`\`\`${language}
-${code}
-\`\`\`
+Provide your review in this exact plain-text layout:
 
-Keep your response concise and constructive.`;
+1. Assessment:
+Write 2 simple sentences explaining what the code does well and if the logic is correct.
 
-    const result = await model.generateContent(prompt);
-    const review = result.response.text();
+2. Complexity:
+Mention the Time and Space Complexity in simple words.
+
+3. Suggestions for Improvement:
+- First simple suggestion
+- Second simple suggestion
+
+4. Best Practice Tip:
+Write 1 short practical tip for writing cleaner Python code.
+
+5. Skill Level:
+Beginner, Intermediate, or Advanced
+
+Student's Python Code:
+${code}`;
+
+    const rawReview = await generateWithFallback(
+      prompt,
+      "You are a helpful human Python mentor. Respond strictly in plain text without any markdown symbols like # or *."
+    );
+
+    const cleanReview = rawReview
+      .replace(/#{1,6}\s*/g, "")
+      .replace(/\*\*/g, "")
+      .replace(/\*/g, "-")
+      .replace(/`/g, "")
+      .trim();
 
     res.status(200).json({
       success: true,
       data: {
-        review,
-        language,
+        review: cleanReview,
+        language: "python",
         reviewedAt: new Date().toISOString(),
       },
     });
@@ -392,7 +255,6 @@ Keep your response concise and constructive.`;
 
 export const getSavedSessions = async (req, res) => {
   try {
-    // Still mock — wire this to a real DB (Mongo/Postgres) when you're ready to persist sessions
     const sessions = [
       {
         id: "session_1",
@@ -405,20 +267,11 @@ export const getSavedSessions = async (req, res) => {
       },
       {
         id: "session_2",
-        name: "JavaScript Functions",
-        language: "javascript",
-        createdAt: "2024-08-18T14:20:00Z",
-        lastModified: "2024-08-21T09:15:00Z",
-        codeSnippet: 'function greet() { return "Hello"; }',
-        status: "saved",
-      },
-      {
-        id: "session_3",
-        name: "Data Processing",
+        name: "Data Processing with Pandas",
         language: "python",
         createdAt: "2024-08-15T11:00:00Z",
         lastModified: "2024-08-15T11:00:00Z",
-        codeSnippet: "import pandas as pd",
+        codeSnippet: "import pandas as pd\nprint(pd.__version__)",
         status: "saved",
       },
     ];
@@ -440,3 +293,4 @@ export const getSavedSessions = async (req, res) => {
     });
   }
 };
+
