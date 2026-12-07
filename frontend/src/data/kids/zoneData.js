@@ -3,14 +3,13 @@
  * Edu-AIQuest: The Ultimate 24-Zone Real-World Life & AI Curriculum for Kids (Ages 5-12)
  */
 
-export const XP_MAP = { visual: 50, story: 75, logic: 100 };
+export const XP_MAP = { visual: 100, logic: 125 };
 export const ZONE_XP = 225;
 export const XP_PER_LEVEL = 500;
 
 export const TASK_TYPES = [
-  { id: 'visual', label: 'Visual Task', icon: 'Paintbrush', color: '#EC4899', bg: '#FDF2F8', xp: 50,  desc: 'Draw, Sort & Spot' },
-  { id: 'story',  label: 'Story Task',  icon: 'Mic',        color: '#3B82F6', bg: '#EFF6FF', xp: 75,  desc: 'Voice & Chat Mission' },
-  { id: 'logic',  label: 'Logic Task',  icon: 'Puzzle',     color: '#10B981', bg: '#F0FDF4', xp: 100, desc: 'Real-Life Logic Puzzle' },
+  { id: 'visual', label: 'Visual Task', icon: 'Paintbrush', color: '#EC4899', bg: '#FDF2F8', xp: 100, desc: 'Draw, Sort & Spot' },
+  { id: 'logic',  label: 'Logic Task',  icon: 'Puzzle',     color: '#10B981', bg: '#F0FDF4', xp: 125, desc: 'Real-Life Logic Puzzle' },
 ];
 
 export const ZONE_CURRICULUM = {
@@ -35,19 +34,6 @@ export const ZONE_CURRICULUM = {
         { id: 'bike',   icon: 'Bike',       label: 'Bicycle',         type: 'basic', color: '#F3F4F6', iconColor: '#4B5563' },
         { id: 'pencil', icon: 'PenTool',    label: 'Wooden Pencil',   type: 'basic', color: '#E5E7EB', iconColor: '#6B7280' }
       ]
-    },
-    story: {
-      mode: 'voice',
-      title: 'How Does AI Help Me Every Day?',
-      scenario: 'Talk to BuddyBot about how smart technology helps us at home and school!',
-      botName: 'BuddyBot', botAvatar: 'Bot', botColor: '#3B82F6',
-      prompts: [
-        "Hi friend! Have you ever used voice search or watched cartoons online? What feeds my AI brain so I can help you? (Say 'Data')",
-        "Spot on! And what do you connect your tablet to at home so I can find answers? (Say 'WiFi' or 'Internet')",
-        "Awesome! Can an AI robot eat your lunch or feel real hugs like your family? (Say 'No')",
-        "Exactly! Humans have real feelings and hearts, while AI is just a smart tool to help you learn!"
-      ],
-      keywords: ['data', 'wifi', 'internet', 'no', 'tool', 'help']
     },
     logic: {
       type: 'match',
@@ -80,28 +66,6 @@ export const ZONE_CURRICULUM = {
         { id: 't2', icon: 'Puzzle',   label: 'Lego Blocks',  type: 'toybox',  color: '#FBCFE8', iconColor: '#BE185D' },
         { id: 'c1', icon: 'Shirt',    label: 'Dirty Shirt',  type: 'laundry', color: '#FEF3C7', iconColor: '#D97706' },
         { id: 'c2', icon: 'Footprints',label: 'Muddy Socks', type: 'laundry', color: '#FDE68A', iconColor: '#B45309' }
-      ]
-    },
-    story: {
-      mode: 'choice',
-      title: 'Why Organization Matters 🗂️',
-      scenario: 'Learn how keeping your room and computer files neat saves time every morning!',
-      botName: 'NeatBot', botAvatar: 'FolderCheck', botColor: '#8B5CF6',
-      rounds: [
-        {
-          prompt: "It is 7:30 AM and the school bus is outside! Where will you find your homework faster?",
-          options: [
-            { id: 'a', label: '🎒 In a neatly organized school folder', correct: true },
-            { id: 'b', label: '🌪️ Thrown under a messy bed with toys', correct: false }
-          ]
-        },
-        {
-          prompt: "Just like your room, how does an AI learn best?",
-          options: [
-            { id: 'a', label: '🧹 When its data is clean, sorted, and organized!', correct: true },
-            { id: 'b', label: '🗑️ When everything is mixed up and messy', correct: false }
-          ]
-        }
       ]
     },
     logic: {
@@ -141,19 +105,6 @@ export const ZONE_CURRICULUM = {
       requiredCount: 3,
       correctIds: ['sandwich', 'apple', 'water']
     },
-    story: {
-      mode: 'voice',
-      title: 'My Daily Morning Algorithm ⏰',
-      scenario: 'An algorithm is just a step-by-step routine! Tell RoutineBot how you get ready every morning.',
-      botName: 'RoutineBot', botAvatar: 'AlarmClock', botColor: '#0EA5E9',
-      prompts: [
-        "Good morning! An algorithm is a step-by-step plan. What is the very first thing you do after waking up? (Say 'Brush teeth' or 'Wash face')",
-        "Minty fresh! What do you do after brushing your teeth and wearing your uniform? (Say 'Eat breakfast')",
-        "Yum! Breakfast gives your brain energy. What do you grab before walking out the door? (Say 'School bag')",
-        "You just created a perfect Morning Algorithm! Step-by-step plans make life super easy!"
-      ],
-      keywords: ['brush', 'teeth', 'wash', 'breakfast', 'eat', 'school', 'bag']
-    },
     logic: {
       type: 'order',
       title: 'Morning Routine Order 🧩',
@@ -178,28 +129,6 @@ export const ZONE_CURRICULUM = {
       targetDrawings: [
         { id: 'circle', name: 'Circle', emoji: '⭕' },
         { id: 'box', name: 'Box', emoji: '⬛' }
-      ]
-    },
-    story: {
-      mode: 'choice',
-      title: 'Learning From Mistakes 🌱',
-      scenario: 'Both kids and AI make mistakes when learning something new—and that is totally okay!',
-      botName: 'CoachBot', botAvatar: 'Award', botColor: '#EC4899',
-      rounds: [
-        {
-          prompt: "When you ride a bicycle for the first time and wobble a little, what should you do?",
-          options: [
-            { id: 'a', label: '💪 Keep practicing and learn from the mistake!', correct: true },
-            { id: 'b', label: '😭 Give up and never try again', correct: false }
-          ]
-        },
-        {
-          prompt: "How does an AI model get better when it guesses a drawing wrong?",
-          options: [
-            { id: 'a', label: '🎯 It practices with more examples until it improves!', correct: true },
-            { id: 'b', label: 'It deletes its own brain', correct: false }
-          ]
-        }
       ]
     },
     logic: {
@@ -232,19 +161,6 @@ export const ZONE_CURRICULUM = {
       ],
       targetCount: 2
     },
-    story: {
-      mode: 'voice',
-      title: 'Exploring Nature with Smart Lenses 🌿',
-      scenario: 'Did you know smart cameras can help you identify plants, bugs, and translate signs in real life?',
-      botName: 'LensBot', botAvatar: 'Camera', botColor: '#10B981',
-      prompts: [
-        "Imagine we are walking in a park and see a strange colourful butterfly! What can my smart camera do? (Say 'Scan it' or 'Take photo')",
-        "Click! It is a Monarch Butterfly! What if we see a sign in another language? (Say 'Translate')",
-        "Done! Have you ever noticed something cool outside in nature? What is your favorite animal or plant? (Say 'Cat', 'Bird', or 'Tree')",
-        "Nature is full of wonders! Always use technology to explore the real world around you!"
-      ],
-      keywords: ['scan', 'photo', 'translate', 'cat', 'bird', 'tree', 'flower']
-    },
     logic: {
       type: 'slider',
       title: 'Clean the Blurry Camera Lens 📷',
@@ -270,19 +186,6 @@ export const ZONE_CURRICULUM = {
         { id: 'p3', icon: 'Smile',        label: 'Thank you for helping!', type: 'happy', color: '#D1FAE5', iconColor: '#059669' },
         { id: 'p4', icon: 'Angry',        label: 'Go away, nobody likes u',type: 'sad',   color: '#FECACA', iconColor: '#B91C1C' }
       ]
-    },
-    story: {
-      mode: 'voice',
-      title: 'Speaking Politely & Clearly 🎙️',
-      scenario: 'Practice magic polite words ("Please", "Thank You", "Sorry", "Good Job") with PoliteBot!',
-      botName: 'PoliteBot', botAvatar: 'Smile', botColor: '#06B6D4',
-      prompts: [
-        "Hello! Whether talking to classmates, parents, or helpers, polite words are magic! What do you say when asking for help? (Say 'Please')",
-        "That sounds so nice! And what do you say when someone helps you or gives you a gift? (Say 'Thank you')",
-        "What if a friend loses a game and feels sad—what kind words can cheer them up? (Say 'Good try' or 'You can do it')",
-        "You have a golden heart! Kindness is the greatest superpower a human can have!"
-      ],
-      keywords: ['please', 'thank you', 'thanks', 'good try', 'you can do it', 'sorry', 'kind']
     },
     logic: {
       type: 'select',
@@ -313,19 +216,6 @@ export const ZONE_CURRICULUM = {
         { id: 'circle', name: 'Circle', emoji: '⭕' },
         { id: 'box', name: 'Box', emoji: '⬛' }
       ]
-    },
-    story: {
-      mode: 'voice',
-      title: 'How to Use AI for Homework (Without Cheating!) 📚',
-      scenario: 'Learn how to ask AI to explain tough school topics instead of copying answers!',
-      botName: 'TutorBot', botAvatar: 'GraduationCap', botColor: '#F59E0B',
-      prompts: [
-        "Hi student! If you have tough math or science homework, should you ask AI to do it for you, or ask AI to 'Explain it'? (Say 'Explain it')",
-        "Smart choice! Copying stops your brain from growing! Tell me a topic you want me to explain simply—say 'Planets', 'Dinosaurs', or 'Fractions'!",
-        "Awesome topic! I can explain it using fun examples! After I explain, who should write the final homework answer? (Say 'Me' or 'Myself')",
-        "Bingo! When AI explains and YOU write, your brain becomes unstoppable!"
-      ],
-      keywords: ['explain', 'help', 'planets', 'dinosaurs', 'fractions', 'me', 'myself']
     },
     logic: {
       type: 'order',
@@ -358,28 +248,6 @@ export const ZONE_CURRICULUM = {
         { id: 'copy',  icon: 'Copy',       label: 'Copying Homework from AI',type: 'bad',  color: '#FECACA', iconColor: '#B91C1C' }
       ]
     },
-    story: {
-      mode: 'choice',
-      title: 'Be the Boss of Your Screen! ⏱️',
-      scenario: 'Make smart real-life choices when using tablets, TV, and video games.',
-      botName: 'BalanceBot', botAvatar: 'Scale', botColor: '#EF4444',
-      rounds: [
-        {
-          prompt: "You have been playing a tablet game for 1 hour and your eyes feel tired. What should you do?",
-          options: [
-            { id: 'a', label: '🌳 Put the tablet down and go play outside or rest your eyes!', correct: true },
-            { id: 'b', label: 'Keep staring at the screen for 5 more hours', correct: false }
-          ]
-        },
-        {
-          prompt: "Your teacher asks you to write a short story about your summer vacation. How should you do it?",
-          options: [
-            { id: 'a', label: '✍️ Write my own real memories and ideas!', correct: true },
-            { id: 'b', label: 'Have an AI bot write fake memories for me', correct: false }
-          ]
-        }
-      ]
-    },
     logic: {
       type: 'slider',
       title: 'Indoor Tech vs. Outdoor Play Balancer ⚖️',
@@ -408,19 +276,6 @@ export const ZONE_CURRICULUM = {
       ],
       targetCount: 2
     },
-    story: {
-      mode: 'voice',
-      title: 'Crossing the Street Safely 🚸',
-      scenario: 'Practice real-world street safety and home safety commands with SafetyBot!',
-      botName: 'StreetBot', botAvatar: 'Shield', botColor: '#6366F1',
-      prompts: [
-        "We are standing at the side of a busy road! What does a RED traffic light mean? (Say 'Stop' or 'Wait')",
-        "Good! Now the walking sign turned GREEN. Before stepping on the zebra crossing, which way should we look? (Say 'Look left and right')",
-        "Super safe! What if you are home in the evening—what should we check on the front door? (Say 'Lock the door')",
-        "You are a Safety Champion! Following rules keeps you and your family safe every day!"
-      ],
-      keywords: ['stop', 'wait', 'look', 'left', 'right', 'lock', 'door']
-    },
     logic: {
       type: 'condition',
       title: 'Traffic Light Rules 🚦',
@@ -447,19 +302,6 @@ export const ZONE_CURRICULUM = {
         { id: 'x2', icon: 'Pizza',      label: 'Spicy Pizza',         color: '#6B7280', isTarget: false }
       ],
       targetCount: 2
-    },
-    story: {
-      mode: 'voice',
-      title: 'Listening to My Body’s Signals 🩺',
-      scenario: 'Learn what to do when you feel sick, tired, or thirsty in real life!',
-      botName: 'DoctorBot', botAvatar: 'Stethoscope', botColor: '#14B8A6',
-      prompts: [
-        "Hi champ! Your body sends signals just like sensors! If your head feels hot and you have a fever, who should you tell first? (Say 'Parents' or 'Teacher')",
-        "Right! Never hide when you feel sick. What should you drink plenty of when it is hot outside? (Say 'Water')",
-        "And how many hours of good sleep does a growing kid need every night? (Say 'Eight' or 'Nine hours')",
-        "Doctor-approved! Good water, healthy food, and 9 hours of sleep make you strong and smart!"
-      ],
-      keywords: ['parents', 'mom', 'dad', 'teacher', 'water', 'eight', 'nine', 'sleep']
     },
     logic: {
       type: 'sort',
@@ -496,19 +338,6 @@ export const ZONE_CURRICULUM = {
       ],
       requiredCount: 3,
       correctIds: ['cloud', 'folder', 'backup']
-    },
-    story: {
-      mode: 'voice',
-      title: 'Planning My Afternoon Schedule 📅',
-      scenario: 'Chat with PlannerBot about how to balance homework, playtime, and family time!',
-      botName: 'PlannerBot', botAvatar: 'Calendar', botColor: '#3B82F6',
-      prompts: [
-        "When you come home from school, should you finish your homework first or leave it until midnight? (Say 'Homework first')",
-        "Smart move! Once homework is done and saved, what fun activity do you love doing? (Say 'Play', 'Sports', or 'Draw')",
-        "Awesome! And what should we do with our school bag before going to bed at night? (Say 'Pack it' or 'Check timetable')",
-        "You are a Time Management Master! Planning ahead means zero stress in the morning!"
-      ],
-      keywords: ['homework', 'first', 'play', 'sports', 'draw', 'pack', 'check']
     },
     logic: {
       type: 'sort',
@@ -549,19 +378,6 @@ export const ZONE_CURRICULUM = {
         { id: 'r2', icon: 'Search',     label: 'Searching Dictionaries',type: 'robot', color: '#DBEAFE', iconColor: '#1D4ED8' }
       ]
     },
-    story: {
-      mode: 'voice',
-      title: 'Checking Real Sources & Books 📚',
-      scenario: 'Learn why we always double-check important facts in real books or with teachers!',
-      botName: 'LibraryBot', botAvatar: 'BookOpen', botColor: '#8B5CF6',
-      prompts: [
-        "Did you know that sometimes AI chatbots make mistakes and invent silly answers? What do we call it when we check a real book to be sure? (Say 'Fact check' or 'Search library')",
-        "Yes! If you read something weird online, who is a trusted person you can ask? (Say 'Teacher' or 'Parents')",
-        "And where does my safe RAG brain look before answering your science questions? (Say 'Verified books' or 'Encyclopedia')",
-        "Brilliant! Smart kids never believe everything blindly—they always verify the truth!"
-      ],
-      keywords: ['fact', 'check', 'search', 'library', 'teacher', 'parents', 'books']
-    },
     logic: {
       type: 'match',
       title: 'Where Should I Look It Up? 📚',
@@ -596,19 +412,6 @@ export const ZONE_CURRICULUM = {
         { id: 'h2', icon: 'Headphones', label: 'Headphones 🎧',    type: 'hardware', color: '#E5E7EB', iconColor: '#6B7280' }
       ]
     },
-    story: {
-      mode: 'voice',
-      title: 'Taking Care of My Devices 🔋',
-      scenario: 'Learn how to take care of your tablet or computer so it lasts a long time!',
-      botName: 'TechBot', botAvatar: 'Laptop', botColor: '#0EA5E9',
-      prompts: [
-        "Hi! To keep your tablet working well, should you eat sticky food or spill water near the keyboard? (Say 'No never')",
-        "Good call! Water ruins electronics! What should you do when the battery icon turns red at 10%? (Say 'Plug in charger')",
-        "And when you finish studying on the computer, what should you do to save energy? (Say 'Turn it off' or 'Shut down')",
-        "You are a responsible tech owner! Taking care of your tools is a great life skill!"
-      ],
-      keywords: ['no', 'never', 'plug', 'charger', 'charge', 'turn off', 'shut down']
-    },
     logic: {
       type: 'order',
       title: 'Troubleshooting: Why Won’t It Turn On? ⚡',
@@ -639,19 +442,6 @@ export const ZONE_CURRICULUM = {
       ],
       targetCount: 2
     },
-    story: {
-      mode: 'voice',
-      title: 'What If I Get Lost in a Mall? 🧭',
-      scenario: 'Practice the most important real-world safety rule if you ever get separated from your parents in a busy place!',
-      botName: 'GuideBot', botAvatar: 'Compass', botColor: '#EC4899',
-      prompts: [
-        "Imagine you are in a big shopping mall and suddenly can't see your parents! First rule: should you run outside alone, or 'Stay calm and stop'? (Say 'Stay calm' or 'Stop')",
-        "Yes! Stay right inside where it is safe! Who is a safe uniformed helper you can ask for help? (Say 'Security guard' or 'Shopkeeper')",
-        "Smart! What important number should every kid try to memorize in case of an emergency? (Say 'Parent phone number')",
-        "Awesome job! Staying calm and asking a uniformed security guard keeps you 100% safe!"
-      ],
-      keywords: ['stay', 'calm', 'stop', 'security', 'guard', 'shopkeeper', 'phone', 'number', 'parents']
-    },
     logic: {
       type: 'select',
       title: 'Pick the Safest Walk Home 🛣️',
@@ -681,19 +471,6 @@ export const ZONE_CURRICULUM = {
         { id: 'box', name: 'Box', emoji: '⬛' }
       ]
     },
-    story: {
-      mode: 'voice',
-      title: 'Don’t Believe Every Silly Rumor! 🕵️',
-      scenario: 'Learn how to think like a scientist when someone tells you a crazy rumor online or at school!',
-      botName: 'FactBot', botAvatar: 'Search', botColor: '#10B981',
-      prompts: [
-        "Hey detective! If a random video on the internet claims 'Eating chalk makes you fly!', is that Real or Fake? (Say 'Fake')",
-        "Haha, definitely fake! What question should a smart kid always ask when they hear a weird claim? (Say 'Where is the proof' or 'Is it true')",
-        "Yes! Asking for proof is called Critical Thinking! Where can we check if a science claim is real? (Say 'Science book' or 'Ask teacher')",
-        "You have the mind of a true scientist! Never let fake internet rumors trick you!"
-      ],
-      keywords: ['fake', 'false', 'proof', 'true', 'science', 'book', 'teacher']
-    },
     logic: {
       type: 'condition',
       title: 'Fact-Checker Brain Rules 🧠',
@@ -721,17 +498,6 @@ export const ZONE_CURRICULUM = {
         { id: 's6', icon: 'Sparkles', label: 'Creative Artist 🎨' }
       ],
       requiredCount: 3
-    },
-    story: {
-      mode: 'choice',
-      title: 'Mid-Journey Smart Kid Quiz 🌟',
-      scenario: 'Let’s review the real-life superpowers you have learned so far!',
-      botName: 'QuizBot', botAvatar: 'Award', botColor: '#06B6D4',
-      rounds: [
-        { prompt: "Question 1: What is the best way to use AI when you have difficult homework?", options: [{ id: 'a', label: '💡 Ask AI to explain it simply so I can learn!', correct: true }, { id: 'b', label: 'Copy the answer without reading it', correct: false }] },
-        { prompt: "Question 2: What should you do if you see a mean comment in a group chat?", options: [{ id: 'a', label: '🤝 Be kind, don\'t join in, and tell a trusted adult', correct: true }, { id: 'b', label: 'Write an even meaner reply back', correct: false }] },
-        { prompt: "Question 3: Why do we check encyclopedias and real books (RAG)?", options: [{ id: 'a', label: '📚 Because AI can sometimes guess wrong (hallucinate)!', correct: true }, { id: 'b', label: 'Because books have pretty covers', correct: false }] }
-      ]
     },
     logic: {
       type: 'order',
@@ -769,19 +535,6 @@ export const ZONE_CURRICULUM = {
         { id: 'apple',  icon: 'Apple',    label: 'Apple Core 🍎',     type: 'compost', color: '#D1FAE5', iconColor: '#059669' }
       ]
     },
-    story: {
-      mode: 'voice',
-      title: 'Keeping Our Park & Neighborhood Clean 🌳',
-      scenario: 'Talk to EcoBot about small habits that keep our streets, parks, and oceans clean!',
-      botName: 'EcoBot', botAvatar: 'Leaf', botColor: '#F59E0B',
-      prompts: [
-        "Hi Eco-Hero! If you finish eating a snack in the park and don't see a bin nearby, what should you do with the wrapper? (Say 'Keep in pocket' or 'Put in bin')",
-        "Awesome! Throwing litter on the ground blocks drains and hurts animals! What can you carry to the shop instead of taking plastic bags? (Say 'Cloth bag')",
-        "And instead of buying new plastic water bottles every day, what should you bring to school? (Say 'Reusable bottle')",
-        "You are a Planet Guardian! Small daily habits make the whole Earth cleaner!"
-      ],
-      keywords: ['pocket', 'bin', 'trash', 'cloth', 'bag', 'reusable', 'bottle']
-    },
     logic: {
       type: 'order',
       title: 'The 4 Steps of Recycling ♻️',
@@ -805,7 +558,7 @@ export const ZONE_CURRICULUM = {
       instruction: 'Before leaving the house, tap the 2 things that are wasting water and electricity!',
       hint: 'Tap the Running Water Tap and the Light Left On in an empty room!',
       grid: [
-        { id: 'g1', icon: 'Plant',     label: 'Indoor Plant 🪴',   color: '#16A34A', isTarget: false },
+        { id: 'g1', icon: 'Sprout',     label: 'Indoor Plant 🪴',   color: '#16A34A', isTarget: false },
         { id: 'w1', icon: 'Droplets',  label: 'Running Tap! 🚰',   color: '#EF4444', isTarget: true },
         { id: 'g2', icon: 'Book',      label: 'Closed Book 📕',    color: '#16A34A', isTarget: false },
         { id: 'g3', icon: 'Armchair',  label: 'Neat Chair 🪑',     color: '#16A34A', isTarget: false },
@@ -813,16 +566,6 @@ export const ZONE_CURRICULUM = {
         { id: 'g4', icon: 'Clock',     label: 'Wall Clock 🕒',     color: '#16A34A', isTarget: false }
       ],
       targetCount: 2
-    },
-    story: {
-      mode: 'choice',
-      title: 'Home Energy Detective ⚡',
-      scenario: 'Make smart choices around your house to save electricity and water!',
-      botName: 'SaverBot', botAvatar: 'Zap', botColor: '#EF4444',
-      rounds: [
-        { prompt: "🪥 While you are brushing your teeth for 2 minutes, what should you do with the water tap?", options: [{ id: 'a', label: '🚰 Turn the tap OFF until I need to rinse!', correct: true }, { id: 'b', label: 'Leave the water running down the drain', correct: false }] },
-        { prompt: "☀️ Everyone is leaving the bedroom to eat dinner in the kitchen. What should you do?", options: [{ id: 'a', label: '💡 Switch OFF the bedroom lights and fan!', correct: true }, { id: 'b', label: 'Leave the lights, fan, and TV running', correct: false }] }
-      ]
     },
     logic: {
       type: 'condition',
@@ -857,19 +600,6 @@ export const ZONE_CURRICULUM = {
         { id: 'q2', icon: 'Flame',        label: 'Angry Clickbait Pranks 😡', type: 'rocket', color: '#FECACA', iconColor: '#B91C1C' }
       ]
     },
-    story: {
-      mode: 'voice',
-      title: 'Outsmart the Recommendation Algorithm! 🎯',
-      scenario: 'Learn why YouTube and games keep showing "Up Next" videos—and how YOU can stay in control!',
-      botName: 'AlgoBot', botAvatar: 'Tv', botColor: '#6366F1',
-      prompts: [
-        "Did you know why apps automatically play the next video without asking you? Their AI wants to keep your attention! Who should be the boss—the app, or YOU? (Say 'Me' or 'I am the boss')",
-        "That's right! If you click on 1 science video, what will the Recommendation Algorithm show you more of? (Say 'More science videos')",
-        "And when your 30-minute video timer rings, what is the superpower move? (Say 'Close the app' or 'Turn it off')",
-        "You just outsmarted the algorithm! Use apps to learn cool things, then step away and live your real life!"
-      ],
-      keywords: ['me', 'boss', 'science', 'videos', 'close', 'turn off', 'stop']
-    },
     logic: {
       type: 'match',
       title: 'What You Click Is What You Get! 🔄',
@@ -898,19 +628,6 @@ export const ZONE_CURRICULUM = {
       ],
       requiredCount: 3,
       correctIds: ['food', 'books', 'home']
-    },
-    story: {
-      mode: 'voice',
-      title: 'Saving Up for Goals & Gratitude Piggy Bank 🐷',
-      scenario: 'Talk to PiggyBot about saving pocket money, avoiding game traps, and being thankful!',
-      botName: 'PiggyBot', botAvatar: 'Coins', botColor: '#14B8A6',
-      prompts: [
-        "Hi smart saver! When you get pocket money or gift money, should you spend it all in 5 minutes or 'Save some' in a piggy bank? (Say 'Save some')",
-        "Smart! If a mobile game asks you to spend real money to buy virtual gems, should you click buy? (Say 'No never')",
-        "And what is something wonderful in your life that costs zero money? (Say 'Family', 'Friends', or 'Playing')",
-        "You are rich in wisdom! The best things in life aren't bought in app stores!"
-      ],
-      keywords: ['save', 'piggy', 'no', 'never', 'family', 'friends', 'playing', 'love']
     },
     logic: {
       type: 'order',
@@ -946,28 +663,6 @@ export const ZONE_CURRICULUM = {
       ],
       targetCount: 2
     },
-    story: {
-      mode: 'choice',
-      title: 'Staying Safe in Online Games 🛡️',
-      scenario: 'Someone messages you inside an online game. Make the safest decision!',
-      botName: 'CyberGuard', botAvatar: 'ShieldAlert', botColor: '#3B82F6',
-      rounds: [
-        {
-          prompt: '🎮 Game Chat: "Hey! Click this secret website link and type your password to get 50,000 FREE Robux/Coins!"',
-          options: [
-            { id: 'a', label: '🚫 Never click! It is a trap to steal my account!', correct: true },
-            { id: 'b', label: 'Click it and type my password', correct: false }
-          ]
-        },
-        {
-          prompt: '👤 An online player you don’t know in real life says: "Send me your photo and tell me what school you go to!"',
-          options: [
-            { id: 'a', label: '🚨 Block them immediately and tell my parents!', correct: true },
-            { id: 'b', label: 'Send my photo and school name', correct: false }
-          ]
-        }
-      ]
-    },
     logic: {
       type: 'condition',
       title: 'Online Safety Rules 🛡️',
@@ -995,28 +690,6 @@ export const ZONE_CURRICULUM = {
         { id: 'pw2', icon: 'Palette',     label: 'My Favorite Color 🎨', type: 'vault', color: '#DCFCE7', iconColor: '#16A34A' },
         { id: 'pw3', icon: 'KeyRound',    label: 'Account Password 🔑',  type: 'trash', color: '#FECACA', iconColor: '#B91C1C' },
         { id: 'pw4', icon: 'IceCream',    label: 'Favorite Ice Cream 🍦',type: 'vault', color: '#D1FAE5', iconColor: '#059669' }
-      ]
-    },
-    story: {
-      mode: 'choice',
-      title: 'Building an Unbreakable Password 🔐',
-      scenario: 'Help SafetyBot pick a strong password that hackers cannot guess!',
-      botName: 'VaultBot', botAvatar: 'Lock', botColor: '#8B5CF6',
-      rounds: [
-        {
-          prompt: 'Which of these passwords is the strongest and safest to protect your tablet?',
-          options: [
-            { id: 'a', label: '🔐 Blue$Tiger99! (Mix of words, numbers & symbols)', correct: true },
-            { id: 'b', label: '👎 123456 (Super easy to guess)', correct: false }
-          ]
-        },
-        {
-          prompt: 'Who are the ONLY people you should ever share your passwords with?',
-          options: [
-            { id: 'a', label: '👨‍👩‍👧 Only my parents!', correct: true },
-            { id: 'b', label: 'Everyone on the school bus', correct: false }
-          ]
-        }
       ]
     },
     logic: {
@@ -1050,28 +723,6 @@ export const ZONE_CURRICULUM = {
       ],
       targetCount: 2
     },
-    story: {
-      mode: 'choice',
-      title: 'What Do Plants Need to Grow? 🌻',
-      scenario: 'Learn how to grow your own little plant at home using nature’s rules!',
-      botName: 'GardenBot', botAvatar: 'Sprout', botColor: '#0EA5E9',
-      rounds: [
-        {
-          prompt: 'You planted a seed in a pot! What two things does it need every day to grow into a strong green plant?',
-          options: [
-            { id: 'a', label: '☀️ Sunlight and clean water 💧', correct: true },
-            { id: 'b', label: 'Darkness and fizzy soda', correct: false }
-          ]
-        },
-        {
-          prompt: 'If it is already raining outside on your garden plants, should you still pour a bucket of water on them?',
-          options: [
-            { id: 'a', label: '🌧️ No! Let the rain water them and save tap water!', correct: true },
-            { id: 'b', label: 'Yes, flood the pot with extra water', correct: false }
-          ]
-        }
-      ]
-    },
     logic: {
       type: 'condition',
       title: 'Plant Care Rules 🪴',
@@ -1097,19 +748,6 @@ export const ZONE_CURRICULUM = {
       requiredCount: 1,
       correctIds: ['care']
     },
-    story: {
-      mode: 'voice',
-      title: 'Final Boss: The Smart & Kind Graduation! 🎓🐾',
-      scenario: 'Complete your final conversation with VetBot to graduate as an EDU AI-QUEST Grand Master!',
-      botName: 'GradBot', botAvatar: 'GraduationCap', botColor: '#EC4899',
-      prompts: [
-        "Welcome to the Final Zone of EDU AI-QUEST! If a pet cat or dog looks sick and won't eat, who should we take it to? (Say 'Vet' or 'Animal doctor')",
-        "Spot on! And throughout all 24 zones, what have we learned to use AI for? (Say 'Learning' or 'Helping')",
-        "Should we always protect our passwords, be kind to others, and balance our screen time? (Say 'Yes always')",
-        "CONGRATULATIONS! 🎉🎓 You completed all 24 Real-World Zones! You are officially a Smart, Safe & Kind EDU AI-QUEST Grand Master!"
-      ],
-      keywords: ['vet', 'doctor', 'learning', 'helping', 'yes', 'always', 'smart', 'kind']
-    },
     logic: {
       type: 'order',
       title: 'Grand Finale: The Smart Kid Formula 🏆',
@@ -1125,6 +763,38 @@ export const ZONE_CURRICULUM = {
     }
   }
 };
+
+// Optional conversation starters for the AI Buddy hub, shown after a zone is finished.
+// Written in the child's voice because the hub sends them as the child's first message.
+export const BUDDY_STARTERS = {
+  'zone-1':  'How does AI help me every day?',
+  'zone-2':  'Why does keeping things organized help?',
+  'zone-3':  'Help me plan my morning routine step by step',
+  'zone-4':  'What should I do when I make a mistake while learning?',
+  'zone-5':  'How can a smart camera help me explore nature?',
+  'zone-6':  'What kind things can I say to a friend who feels sad?',
+  'zone-7':  'Can you explain a school topic without giving me the answer?',
+  'zone-8':  'How can I balance screen time and playing outside?',
+  'zone-9':  'What are the rules for crossing the street safely?',
+  'zone-10': 'What should I do when I feel sick?',
+  'zone-11': 'Help me plan my afternoon with homework and play',
+  'zone-12': 'How do I check if something I read is true?',
+  'zone-13': 'How do I take good care of my tablet?',
+  'zone-14': 'What should I do if I get lost in a mall?',
+  'zone-15': 'How can I tell if something online is just a rumor?',
+  'zone-16': 'Can we talk about what I learned so far?',
+  'zone-17': 'How can I help keep my park clean?',
+  'zone-18': 'How can I save water and electricity at home?',
+  'zone-19': 'Why do apps keep showing me the next video?',
+  'zone-20': 'Should I save my pocket money or spend it?',
+  'zone-21': 'What should I do if a stranger messages me in a game?',
+  'zone-22': 'How do I make a strong password?',
+  'zone-23': 'What do plants need to grow?',
+  'zone-24': 'How do I take care of a pet that looks sick?',
+};
+for (const [id, s] of Object.entries(BUDDY_STARTERS)) {
+  if (ZONE_CURRICULUM[id]) ZONE_CURRICULUM[id].buddyStarter = s;
+}
 
 export const ZONES_LIST = [
   { id: 'zone-1',  order: 1,  label: 'Smart vs. Normal',    sublabel: 'Tech Around Me',       color: '#3B82F6', glow: 'rgba(59,130,246,0.28)', side: 'left' },
