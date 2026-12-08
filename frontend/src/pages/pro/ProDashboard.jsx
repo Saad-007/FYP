@@ -69,6 +69,12 @@ function Shell({ profile }) {
     fetchProgress()
   }, [fetchProgress])
 
+  useEffect(() => {
+    const onProgressUpdated = () => fetchProgress()
+    window.addEventListener('eduai-elo-updated', onProgressUpdated)
+    return () => window.removeEventListener('eduai-elo-updated', onProgressUpdated)
+  }, [fetchProgress])
+
   const handleNav = id => {
     if (id === 'workspace' || id === 'ai-workspace') {
       setWorkspaceZone('free-sandbox')
@@ -179,9 +185,11 @@ function Shell({ profile }) {
           <RagTheoryModal
             zone={theoryZone}
             onClose={() => setTheoryZone(null)}
-            onComplete={(zoneId) => {
+            onComplete={(moduleId) => {
+              const completedZone = theoryZone
               setTheoryZone(null)
-              setWorkspaceZone(zoneId)
+              fetchProgress()
+              setWorkspaceZone(completedZone?.taskId || moduleId || 'free-sandbox')
             }}
           />
         )}
@@ -221,3 +229,4 @@ export default function ProDashboard() {
     </ThemeProvider>
   )
 }
+

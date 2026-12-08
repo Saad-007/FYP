@@ -34,7 +34,7 @@ services:
       - default
     restart: unless-stopped
 
-  # 3. Isolated Code Sandbox (Zero Internet + Strict 512MB RAM, Zero Swap)
+  # 3. Isolated Code Sandbox (Localhost-only Port + 2 CPU / 1GB RAM)
   python_sandbox:
     build:
       context: ../../sandbox
@@ -46,6 +46,8 @@ services:
       - "8000"
     networks:
       - sandbox_net
+    ports:
+      - "127.0.0.1:8000:8000"
     pids_limit: 128
     cpus: 2.0
     mem_limit: 1024m
@@ -55,6 +57,5 @@ services:
 networks:
   default:
   sandbox_net:
-    internal: true
 
-    
+  

@@ -9,17 +9,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 TIMEOUT_SECONDS = 20.0
 MARKER = "___EDU_GRADER_JSON___"
 
-RUNNER_TEMPLATE = f'''
-import json, traceback
+RUNNER_TEMPLATE = '''
+import base64, io, json, sys, traceback
 
-MARKER = "{MARKER}"
-namespace = {{"__name__": "__main__"}}
-result = {{"passed": False, "error": None, "stage": "execution"}}
+MARKER = "__MARKER__"
+namespace = {"__name__": "__main__"}
+result = {"passed": False, "error": None, "stage": "execution", "plots": []}
+
+def _capture_plots():
+    try:
+        if "matplotlib.pyplot" in sys.modules:
+            plt = sys.modules["matplotlib.pyplot"]
+            for num in plt.get_fignums():
+                fig = plt.figure(num)
+                buf = io.BytesIO()
+                fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
+                buf.seek(0)
+                b64 = base64.b64encode(buf.read()).decode("utf-8")
+                result["plots"].append(f"data:image/png;base64,{b64}")
+            plt.close("all")
+    except Exception:
+        pass
 
 try:
     with open("main.py", "r", encoding="utf-8") as f:
         user_src = f.read()
     exec(compile(user_src, "main.py", "exec"), namespace)
+    _capture_plots()
 
     result["stage"] = "grading"
     with open("tests.py", "r", encoding="utf-8") as f:
@@ -29,12 +45,14 @@ try:
 
     result["passed"] = True
 except AssertionError as e:
-    result["error"] = f"Test Failed: {{str(e) or 'Output did not match expected criteria.'}}"
+    _capture_plots()
+    result["error"] = f"Test Failed: {str(e) or 'Output did not match expected criteria.'}"
 except Exception:
+    _capture_plots()
     result["error"] = traceback.format_exc()
 
 print("\\n" + MARKER + json.dumps(result))
-'''
+'''.replace("__MARKER__", MARKER)
 
 
 def _apply_limits():
@@ -46,12 +64,14 @@ def _apply_limits():
 def run_code(code_string, test_script=""):
     start = time.time()
     env = os.environ.copy()
-    # Prevent NumPy/OpenBLAS thread explosion inside container
+    # Prevent NumPy/OpenBLAS thread explosion & configure headless Matplotlib
     env["OPENBLAS_NUM_THREADS"] = "1"
     env["OMP_NUM_THREADS"] = "1"
     env["MKL_NUM_THREADS"] = "1"
     env["NUMEXPR_NUM_THREADS"] = "1"
     env["LOKY_MAX_CPU_COUNT"] = "1"
+    env["MPLBACKEND"] = "Agg"
+    env["MPLCONFIGDIR"] = "/tmp/matplotlib"
 
     with tempfile.TemporaryDirectory(prefix="sbx_") as tmpdir:
         with open(os.path.join(tmpdir, "main.py"), "w", encoding="utf-8") as f:
@@ -81,6 +101,7 @@ def run_code(code_string, test_script=""):
                     "timedOut": False,
                     "output": "",
                     "error": "Memory Limit Exceeded: Code tried to allocate too much RAM.",
+                    "plots": [],
                     "executionMs": exec_ms,
                 }
 
@@ -90,12 +111,14 @@ def run_code(code_string, test_script=""):
                 grader = json.loads(json_part.strip())
                 passed = bool(grader.get("passed"))
                 err = grader.get("error") or (proc.stderr.strip() if proc.stderr else None)
+                plots = grader.get("plots") or []
                 return {
                     "success": passed,
                     "passed": passed,
                     "timedOut": False,
                     "output": user_out.strip(),
                     "error": err,
+                    "plots": plots,
                     "executionMs": exec_ms,
                 }
 
@@ -105,6 +128,7 @@ def run_code(code_string, test_script=""):
                 "timedOut": False,
                 "output": raw_stdout.strip(),
                 "error": (proc.stderr or "Execution terminated unexpectedly.").strip(),
+                "plots": [],
                 "executionMs": exec_ms,
             }
 
@@ -115,6 +139,7 @@ def run_code(code_string, test_script=""):
                 "timedOut": True,
                 "output": "",
                 "error": "Timeout Error: Code exceeded 20-second limit (possible infinite loop).",
+                "plots": [],
                 "executionMs": int((time.time() - start) * 1000),
             }
         except Exception as e:
@@ -124,6 +149,7 @@ def run_code(code_string, test_script=""):
                 "timedOut": False,
                 "output": "",
                 "error": str(e),
+                "plots": [],
                 "executionMs": int((time.time() - start) * 1000),
             }
 

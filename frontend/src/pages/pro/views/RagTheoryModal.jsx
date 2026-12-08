@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Send, X, CheckCircle, BookOpen, Sparkles } from 'lucide-react';
+import { supabase } from '../../../lib/supabase';
 
 const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -13,6 +14,14 @@ function cleanPlainEnglish(text) {
     .trim();
 }
 
+function resolveTrack(zoneObj, taskId) {
+  if (zoneObj?.track) return zoneObj.track;
+  const idStr = String(taskId || zoneObj?.id || '');
+  if (idStr.startsWith('ml_')) return 'ml_engineer';
+  if (idStr.startsWith('ai_')) return 'ai_researcher';
+  return 'data_scientist';
+}
+
 export default function RagTheoryModal({ zone, onClose, onComplete }) {
   const [messages, setMessages] = useState([
     {
@@ -22,6 +31,7 @@ export default function RagTheoryModal({ zone, onClose, onComplete }) {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
   const sendQuery = async (queryText) => {
     const userMsg = queryText.trim();
@@ -38,6 +48,7 @@ export default function RagTheoryModal({ zone, onClose, onComplete }) {
         body: JSON.stringify({
           message: `Topic: ${zone.title}. Question: ${userMsg}. Please explain in simple, plain English with a short Python example if helpful, without markdown symbols.`,
           zoneId: zone.id,
+          taskId: zone.taskId,
         }),
       });
 
@@ -60,6 +71,41 @@ export default function RagTheoryModal({ zone, onClose, onComplete }) {
       ]);
     } finally {
       setLoading(false);
+    }
+  };
+
+const handleMarkComplete = async () => {
+    if (completing) return;
+    setCompleting(true);
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const progressKey = zone.taskId || String(zone.id);
+      const trackValue = zone?.track === 'kids' ? 'kids' : 'pro';
+
+      if (session?.user && progressKey) {
+        const { error } = await supabase
+          .from('user_task_progress')
+          .upsert(
+            {
+              user_id: session.user.id,
+              task_id: progressKey,
+              track: trackValue,
+              passed: true,
+              best_score: 1.0,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,task_id' }
+          );
+
+        if (error) throw error;
+        window.dispatchEvent(new Event('eduai-elo-updated'));
+      }
+    } catch (err) {
+      console.error('Failed saving theory progress:', err);
+    } finally {
+      setCompleting(false);
+      onComplete?.(zone.id);
     }
   };
 
@@ -280,7 +326,8 @@ export default function RagTheoryModal({ zone, onClose, onComplete }) {
           </div>
 
           <button
-            onClick={() => onComplete(zone.id)}
+            onClick={handleMarkComplete}
+            disabled={completing}
             style={{
               width: '100%',
               background: '#34D399',
@@ -290,14 +337,16 @@ export default function RagTheoryModal({ zone, onClose, onComplete }) {
               color: '#000',
               fontWeight: 700,
               fontSize: 13,
-              cursor: 'pointer',
+              cursor: completing ? 'not-allowed' : 'pointer',
+              opacity: completing ? 0.7 : 1,
               display: 'flex',
               justifyContent: 'center',
               alignItems: 'center',
               gap: 8,
             }}
           >
-            <CheckCircle size={17} /> Mark Theory Complete & Open Python Sandbox
+            <CheckCircle size={17} />{' '}
+            {completing ? 'Saving Theory Progress...' : 'Mark Theory Complete & Open Python Sandbox'}
           </button>
         </div>
       </div>

@@ -80,8 +80,6 @@ function pickAdaptiveModule({ currentElo, currentModId, completedIds, passed }) 
   );
   if (remaining.length === 0) return null;
 
-  // If failed -> target slightly easier remedial lab (currentElo - 30)
-  // If passed -> target Zone of Proximal Development (currentElo + 30)
   const targetElo = passed ? currentElo + 30 : currentElo - 30;
   return [...remaining].sort(
     (a, b) => Math.abs((a.task_elo || 850) - targetElo) - Math.abs((b.task_elo || 850) - targetElo)
@@ -426,6 +424,10 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
       });
 
       const result = await response.json();
+      if (!response.ok && !result?.error) {
+        throw new Error(`HTTP ${response.status}: Execution request failed`);
+      }
+
       setExecTime(result.data?.executionTime || Date.now() - startTime);
 
       const updatedElo = result.data?.newElo ?? liveElo;
@@ -485,17 +487,21 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
         const nextFail = failCount + 1;
         setFailCount(nextFail);
         setOutput(result.data?.output || "");
+        const rawErr = result.error || "Execution or auto-grader tests failed.";
+        const friendlyErr = /sandbox unreachable|fetch failed/i.test(rawErr)
+          ? `Sandbox grader connection issue (${rawErr}). Verify sandbox container/service is running and try again.`
+          : rawErr;
+
         setError(
           nextFail >= 2
-            ? `${result.error || "Tests failed"} — Tip: Click 'Hint' or 'AI Review' for guidance!`
-            : result.error || "Execution or auto-grader tests failed."
+            ? `${friendlyErr} — Tip: Click 'Hint' or 'AI Review' for guidance!`
+            : friendlyErr
         );
 
         if (result.data?.xpMessage) {
           setEloBanner({ passed: false, text: result.data.xpMessage, delta: eloChange });
         }
 
-        // Recommend an easier remedial lab when user fails & Elo drops
         if (activeMod) {
           const easierLab = pickAdaptiveModule({
             currentElo: updatedElo,
