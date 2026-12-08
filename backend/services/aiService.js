@@ -11,6 +11,9 @@ import { tmpdir } from "os";
 import OpenAI from "openai";
 import { createRequire } from "module";
 
+// ✅ Kid-safe system prompts per AI Buddy mode
+import { buildSystemPrompt } from "./buddyPrompts.js";
+
 const require = createRequire(import.meta.url);
 const Jimp = require("jimp");
 
@@ -62,7 +65,6 @@ async function generateAIText({
 
     for (const modelName of [...new Set(openaiCandidates.filter(Boolean))]) {
       try {
-        // Newer reasoning/flagship models (gpt-6*, gpt-5*, o-series) only accept default temperature
         const supportsCustomTemp = !/^(gpt-6|gpt-5|o1|o3|o4)/i.test(modelName);
         const completion = await openai.chat.completions.create({
           model: modelName,
@@ -319,51 +321,118 @@ export const evaluateDrawingImage = async (imageBase64, expectedCategory) => {
   }
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// AI BUDDY: shared text + voice brain (OpenAI gpt-4o-mini + Kid-Safe Guard)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BLOCKED_REPLY = "Let's talk about something different. What else are you curious about?";
+
+const cleanBotName = (name) =>
+  String(name || "Buddy").replace(/[^\w ]/g, "").slice(0, 30) || "Buddy";
+
+const formatHistory = (chatHistory, botName) =>
+  (Array.isArray(chatHistory) ? chatHistory : [])
+    .slice(-12)
+    .map(
+      (m) =>
+        `${m.role === "bot" ? botName : "Child"}: ${String(m.text || "").slice(0, 500)}`
+    )
+    .join("\n");
+
+// One shared brain for text and voice. The SERVER owns the system prompt (buddyPrompts.js).
+const generateBuddyReply = async ({ userText, chatHistory, botName, mode, language }) => {
+  const name = cleanBotName(botName);
+  const sanitizedInput = String(userText || "").slice(0, 500);
+  const langRule =
+    language === "ur"
+      ? "Reply strictly in native Urdu script (اردو)."
+      : "Reply strictly in English.";
+
+  // Free OpenAI Moderation check to enforce kid-safe redirection
+  if (openai && sanitizedInput.trim()) {
+    try {
+      const mod = await openai.moderations.create({ input: sanitizedInput });
+      if (mod.results?.[0]?.flagged) {
+        return BLOCKED_REPLY;
+      }
+    } catch {
+      // Ignore moderation network hiccups and proceed with kid-safe system prompt
+    }
+  }
+
+  const systemInstruction = `${buildSystemPrompt(mode)}\nYour name is ${name}. ${langRule}`;
+  const prompt =
+    `Conversation so far:\n${formatHistory(chatHistory, name)}\n\n` +
+    `The child just said: "${sanitizedInput}"\n\nReply as ${name}.`;
+
+  try {
+    console.log(`💬 Chatting with OpenAI Kids (${name}) in ${language}...`);
+    const raw = await generateAIText({
+      prompt,
+      systemInstruction,
+      track: "kids",
+    });
+    const text = raw.replace(/[*_#`]/g, "").trim();
+    return text || BLOCKED_REPLY;
+  } catch (err) {
+    if (/SAFETY|blocked|refus/i.test(String(err?.message))) return BLOCKED_REPLY;
+    throw err;
+  }
+};
+
 // ─── KIDS TRACK: STORY BOT (TEXT CHAT — gpt-4o-mini) ────────────────────────
 export const chatWithStoryBot = async (
   userText,
   chatHistory,
   botName,
-  scenario,
-  language = "en"
+  scenario, // kept for compatibility; system prompt is owned by buddyPrompts.js
+  language = "en",
+  mode
 ) => {
   try {
-    const safeHistory = Array.isArray(chatHistory) ? chatHistory : [];
-    const historyString = safeHistory
-      .map((m) => `${m.role === "bot" ? botName : "Kid"}: ${m.text}`)
-      .join("\n");
-
-    const langInstruction =
-      language === "ur"
-        ? "Reply strictly in native Urdu script (اردو). Apka lehja bachon wala aur pyar bhara hona chahiye."
-        : "Reply strictly in English.";
-
-    const systemInstruction = `You are ${botName}, a friendly and enthusiastic AI playing a chat game with a learner. Scenario: ${scenario}. Keep your response very short (1-2 sentences) in plain conversational text without markdown. ${langInstruction}`;
-
-    const prompt = `Chat history so far:
-${historyString}
-
-The learner just said: "${userText}"`;
-
-    console.log(`💬 Chatting with OpenAI Kids (${botName}) in ${language}...`);
-    return await generateAIText({
-      prompt,
-      systemInstruction,
-      track: "kids",
-    });
+    return await generateBuddyReply({ userText, chatHistory, botName, mode, language });
   } catch (error) {
-    console.error("❌ Story Chat AI Error:", error);
+    console.error("❌ Story Chat AI Error:", error.message);
     throw new Error("Chat generate karne mein masla aaya.");
   }
 };
 
 // ─── KIDS TRACK: VOICE STORY BOT (WHISPER STT + gpt-4o-mini + GOOGLE TTS) ────
+// Whisper needs the right file extension. Safari records mp4/m4a, Chrome records webm.
+const detectAudioExt = (buf) => {
+  if (buf.length > 12 && buf.toString("ascii", 4, 8) === "ftyp") return "m4a";
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3)
+    return "webm";
+  if (buf.toString("ascii", 0, 4) === "OggS") return "ogg";
+  return "webm";
+};
+
+// google-tts-api rejects text over 200 chars with getAudioBase64, so split and join the mp3 parts.
+// TTS is an unofficial service and can fail: return null audio and let the text still show.
+const textToSpeech = async (text, lang) => {
+  try {
+    const parts = await googleTTS.getAllAudioBase64(text, {
+      lang,
+      slow: false,
+      host: "https://translate.google.com",
+      splitPunct: ",.?!",
+    });
+    return Buffer.concat(parts.map((p) => Buffer.from(p.base64, "base64"))).toString(
+      "base64"
+    );
+  } catch (err) {
+    console.error("⚠️ TTS failed:", err.message);
+    return null;
+  }
+};
+
 export const processVoiceChat = async (
   audioBuffer,
   chatHistory,
   botName,
-  scenario,
-  language = "en"
+  scenario, // kept for compatibility
+  language = "en",
+  mode
 ) => {
   let tempFilePath;
 
@@ -373,15 +442,17 @@ export const processVoiceChat = async (
     }
 
     if (!Buffer.isBuffer(audioBuffer) || audioBuffer.length < 5000) {
-      throw new Error(
-        "Audio bohat chhoti hai. Dobara bol kar recording karein."
-      );
+      const e = new Error("Audio too short");
+      e.code = "NO_SPEECH";
+      throw e;
     }
 
-    tempFilePath = path.join(tmpdir(), `voice_${Date.now()}.webm`);
+    tempFilePath = path.join(
+      tmpdir(),
+      `voice_${Date.now()}.${detectAudioExt(audioBuffer)}`
+    );
     fs.writeFileSync(tempFilePath, audioBuffer);
 
-    console.log(`🎙️ Whisper: Bachay ki awaz sun raha hoon (${language})...`);
     let userText = "";
     if (groq) {
       const transcription = await groq.audio.transcriptions.create({
@@ -389,65 +460,39 @@ export const processVoiceChat = async (
         model: "whisper-large-v3",
         language: language === "ur" ? "ur" : "en",
       });
-      userText = transcription.text;
+      userText = (transcription.text || "").trim();
     } else {
       const transcription = await openai.audio.transcriptions.create({
         file: fs.createReadStream(tempFilePath),
         model: "gpt-4o-mini-transcribe",
         language: language === "ur" ? "ur" : "en",
       });
-      userText = transcription.text;
+      userText = (transcription.text || "").trim();
     }
 
-    console.log(`🗣️ Bachay ne kaha: "${userText}"`);
+    // Don't log what the child said (privacy). Silence can also come back as empty text.
+    if (userText.length < 2) {
+      const e = new Error("No speech detected");
+      e.code = "NO_SPEECH";
+      throw e;
+    }
 
-    const safeHistory = Array.isArray(chatHistory) ? chatHistory : [];
-    const historyString = safeHistory
-      .map((m) => `${m.role === "bot" ? botName : "Kid"}: ${m.text}`)
-      .join("\n");
-
-    const langInstruction =
-      language === "ur"
-        ? "Reply strictly in native Urdu script (اردو). Lehja hosla afza aur dostana ho."
-        : "Reply strictly in English.";
-
-    const systemInstruction = `You are ${botName}, a friendly and enthusiastic AI playing a chat game with a learner. Scenario: ${scenario}. Reply naturally and enthusiastically in 1-2 very short sentences without markdown. ${langInstruction}`;
-
-    const prompt = `History so far:
-${historyString}
-
-The kid just said: "${userText}"`;
-
-    console.log(`🧠 OpenAI Kids: ${botName} jawab soch raha hai...`);
-
-    const rawReply = await generateAIText({
-      prompt,
-      systemInstruction,
-      track: "kids",
+    const replyText = await generateBuddyReply({
+      userText,
+      chatHistory,
+      botName,
+      mode,
+      language,
     });
-    const replyText = rawReply.replace(/\*/g, "");
+    const audioBase64 = await textToSpeech(replyText, language);
 
-    console.log(
-      `🔊 Google TTS: Text ko awaz mein badal raha hoon (${language})...`
-    );
-
-    const responseAudioBase64 = await googleTTS.getAudioBase64(replyText, {
-      lang: language,
-      slow: false,
-      host: "https://translate.google.com",
-    });
-
-    return {
-      replyText,
-      audioBase64: responseAudioBase64,
-    };
+    return { replyText, audioBase64, transcript: userText };
   } catch (error) {
-    console.error("❌ Whisper/Voice Pipeline Error:", error);
+    if (error.code === "NO_SPEECH") throw error;
+    console.error("❌ Whisper/Voice Pipeline Error:", error.message);
     throw new Error("Voice process fail ho gaya.");
   } finally {
-    if (tempFilePath && fs.existsSync(tempFilePath)) {
-      fs.unlinkSync(tempFilePath);
-    }
+    if (tempFilePath && fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
   }
 };
 

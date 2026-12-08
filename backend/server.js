@@ -7,29 +7,16 @@ import multer from 'multer'
 import searchRoutes from './routes/searchRoutes.js'
 import chatRoutes from './routes/chatRoutes.js'
 import workspaceRoutes from './routes/workspaceRoutes.js'
-import eloRoutes from './routes/eloRoutes.js'
+const { botName, scenario, language, mode } = req.body
+
 
 // Import Controllers
 import { evaluateDrawingImage, chatWithStoryBot, processVoiceChat } from './services/aiService.js'
 
 const app = express()
 
-// Middlewares (Localhost + Vercel + Production CORS Fix)
-app.use(cors({
-  origin: (origin, callback) => {
-    if (
-      !origin ||
-      origin.startsWith('http://localhost:') ||
-      origin.endsWith('.vercel.app') ||
-      origin === process.env.FRONTEND_URL
-    ) {
-      return callback(null, true)
-    }
-    return callback(new Error(`CORS blocked for origin: ${origin}`))
-  },
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  credentials: true
-}))
+// Middlewares
+app.use(cors())
 app.use(express.json({ limit: '50mb' }))
 app.use(express.urlencoded({ limit: '50mb', extended: true }))
 
@@ -39,9 +26,8 @@ const upload = multer({ storage: multer.memoryStorage() })
 app.use('/api/search', searchRoutes)
 app.use('/api/chat', chatRoutes) // ← CHAT ROUTE
 app.use('/api/workspace', workspaceRoutes)
-app.use('/api/elo', eloRoutes) // ← ADAPTIVE ELO ROUTES
 console.log('✅ Workspace API: POST /api/workspace/execute')
-console.log('✅ Elo API: /api/elo/record, /api/elo/dashboard/:userId, /api/elo/recommend')
+const aiResponse = await processVoiceChat(audioBuffer, chatHistory, botName, scenario, language, mode)
 
 // Drawing Evaluation
 app.post('/api/evaluate-drawing', async (req, res) => {
@@ -62,15 +48,18 @@ app.post('/api/evaluate-drawing', async (req, res) => {
 })
 
 // Story Chat
+// Story Chat
 app.post('/api/story-chat', async (req, res) => {
   try {
-    const { userText, chatHistory, botName, scenario, language } = req.body
+    const { userText, chatHistory, botName, scenario, language, mode } = req.body
 
-    if (!userText) {
+    if (!userText || typeof userText !== 'string') {
       return res.status(400).json({ error: 'User text missing hai!' })
     }
 
-    const reply = await chatWithStoryBot(userText, chatHistory, botName, scenario, language)
+    const reply = await chatWithStoryBot(
+      userText.slice(0, 500), chatHistory, botName, scenario, language, mode
+    )
     res.status(200).json({ reply })
 
   } catch (error) {
@@ -82,7 +71,7 @@ app.post('/api/story-chat', async (req, res) => {
 // Story Voice
 app.post('/api/story-voice', upload.single('audio'), async (req, res) => {
   try {
-    const { botName, scenario, language } = req.body
+    const { botName, scenario, language, mode } = req.body
     const chatHistory = JSON.parse(req.body.chatHistory || '[]')
     const audioBuffer = req.file?.buffer
 
@@ -96,15 +85,14 @@ app.post('/api/story-voice', upload.single('audio'), async (req, res) => {
       sizeBytes: audioBuffer.length
     })
 
-    // Tiny uploads ko transcription API par na bhejein.
-    // 100 bytes sirf ek basic sanity check hai, duration guarantee nahi.
+    // 100 bytes sirf basic sanity check hai, duration guarantee nahi.
     if (audioBuffer.length < 100) {
-      return res.status(400).json({
-        error: 'Audio bohat chhoti hai. Dobara record karein.'
-      })
+      return res.status(400).json({ error: 'Audio bohat chhoti hai. Dobara record karein.' })
     }
 
-    const aiResponse = await processVoiceChat(audioBuffer, chatHistory, botName, scenario, language)
+    const aiResponse = await processVoiceChat(
+      audioBuffer, chatHistory, botName, scenario, language, mode
+    )
     res.status(200).json(aiResponse)
 
   } catch (error) {
@@ -112,7 +100,6 @@ app.post('/api/story-voice', upload.single('audio'), async (req, res) => {
     res.status(500).json({ error: 'Server error in voice chat.' })
   }
 })
-
 // Health Check
 app.get('/api/health', (req, res) => {
   res.json({ status: '✅ Backend is running', timestamp: new Date().toISOString() })
@@ -138,7 +125,6 @@ app.listen(PORT, () => {
   console.log(`✅ Chat API: POST /api/chat`)
   console.log(`✅ Search API: POST /api/search`)
   console.log(`✅ Workspace API: POST /api/workspace/execute`)
-  console.log(`✅ Elo API: /api/elo/*`)
   console.log(`✅ Health: GET /api/health`)
   console.log(`--------------------------------`)
   console.log(`🔑 API KEYS STATUS:`)
@@ -147,14 +133,3 @@ app.listen(PORT, () => {
   console.log(`================================\n`)
 })
 
-process.on('unhandledRejection', (err) => {
-  console.error('\n💥 UNHANDLED REJECTION! Server crash detail:')
-  console.error(err.name, err.message)
-  console.error(err.stack)
-})
-
-process.on('uncaughtException', (err) => {
-  console.error('\n💥 UNCAUGHT EXCEPTION! Server crash detail:')
-  console.error(err.name, err.message)
-  console.error(err.stack)
-})
