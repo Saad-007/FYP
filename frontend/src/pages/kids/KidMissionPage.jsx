@@ -14,6 +14,8 @@ import AIMascot          from '../../components/kids/Shared/AIMascot'
 import { ZONE_CURRICULUM, XP_MAP, TASK_TYPES, XP_PER_LEVEL } from '../../data/kids/zoneData'
 import { createRatings, loadRatings, saveRatings, applyTaskResult, determineNextTaskVariant, TASK_RATINGS } from '../../utils/eloEngine'
 import { buildTaskVariant } from '../../utils/taskVariants'
+import { syncRatingsFromCloud, pushRatings } from '../../utils/eloSync'
+import { syncProgressFromCloud, pushProgress, logTaskEvent } from '../../utils/progressSync'
 
 const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
   const IconComponent = Icons[name] || Icons.HelpCircle
@@ -72,6 +74,7 @@ export default function KidMissionPage() {
       const { data: { session } } = await supabase.auth.getSession()
       if (session?.user) {
         setUserId(session.user.id)
+        await syncProgressFromCloud(session.user.id) // merge cloud + local before reading
         try {
           const saved = localStorage.getItem(`eduai_progress_${session.user.id}`)
           if (saved) {
@@ -92,6 +95,10 @@ export default function KidMissionPage() {
       const r = loadRatings(session?.user?.id || 'guest')
       setRatings(r)
       setPlan({ visual: planForSkill(r, 'visual'), logic: planForSkill(r, 'logic') })
+      // Signed-in child: pick up a newer rating from the cloud (e.g. played on another device)
+      if (session?.user) syncRatingsFromCloud(session.user.id).then(m => {
+        if (m.updatedAt !== r.updatedAt) { setRatings(m); setPlan({ visual: planForSkill(m, 'visual'), logic: planForSkill(m, 'logic') }) }
+      })
       if (zone) triggerAria('thinking', `Briefing incoming for ${zone.label}...`, 4000)
     }
     init()
@@ -108,7 +115,7 @@ export default function KidMissionPage() {
   }, [taskType, triggerAria])
 
   // ── Save XP, task and gems (idempotent) ──
-  const saveProgressGlobally = useCallback((taskId, earnedXp) => {
+  const saveProgressGlobally = useCallback((taskId, earnedXp, metrics, tier) => {
     if (!userId) return
 
     const progressKey = `eduai_progress_${userId}`
@@ -133,7 +140,16 @@ export default function KidMissionPage() {
       if (savedShop) shop = JSON.parse(savedShop)
     } catch { /* ignore */ }
     shop.gems = (shop.gems || 0) + 15
+    shop.updatedAt = Date.now()
     localStorage.setItem(shopKey, JSON.stringify(shop))
+
+    // Cloud copy + history row (failures are ignored; localStorage keeps working)
+    pushProgress(userId)
+    logTaskEvent(userId, {
+      zone_id: zoneId, task_type: taskId, tier: tier || null, xp: earnedXp,
+      score: metrics?.unrated ? null : (metrics?.performanceScore ?? null),
+      wrong_count: metrics?.wrongCount ?? 0, hints_used: metrics?.hintsUsed ?? 0, time_spent: metrics?.timeSpent ?? 0,
+    })
   }, [userId, zoneId])
 
   const variant = plan[activeTask] || DEFAULT_PLAN
@@ -149,7 +165,7 @@ export default function KidMissionPage() {
     const next = [...completed, activeTask]
 
     setTotalXp(p => p + xpEarned)
-    saveProgressGlobally(activeTask, xpEarned)
+    saveProgressGlobally(activeTask, xpEarned, metrics, tier)
     setCompleted(next)
 
     // Update the ELO rating (skipped when the result was not judged, e.g. offline drawing demo)
@@ -157,7 +173,8 @@ export default function KidMissionPage() {
       const score = metrics?.performanceScore ?? 0.7
       const res = applyTaskResult(ratings, { skill: activeTask, difficultyRating: TASK_RATINGS[tier], performanceScore: score })
       setRatings(res.ratings)
-      saveRatings(res.ratings, userId || 'guest')
+      const saved = saveRatings(res.ratings, userId || 'guest')
+      if (userId) pushRatings(userId, saved) // cloud copy; failures are ignored
       setLastResult({ skill: activeTask, delta: res.ratings.overallElo - ratings.overallElo }) // meter shows the overall rating, so show its change
       const other = ORDER.find(t => !next.includes(t))
       if (other) {

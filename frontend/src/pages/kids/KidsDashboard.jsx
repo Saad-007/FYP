@@ -15,6 +15,10 @@ import LivingMapBackground, { EnergyPulse, XPPopup } from '../../components/kids
 import KidsShop from '../../components/kids/Dashboard/KidsShop'
 import BuddyHeroCard from '../../components/kids/Dashboard/BuddyHeroCard'
 import LeaderboardModal from '../../components/kids/Dashboard/LeaderBoardModal'
+import LeaderboardWidget from '../../components/kids/Dashboard/LeaderboardWidget'
+import { useLeaderboard } from '../../utils/useLeaderboard'
+import { syncRatingsFromCloud } from '../../utils/eloSync'
+import { syncProgressFromCloud, touchStreak, pushProgress } from '../../utils/progressSync'
 import { ZONES_LIST, ZONE_CURRICULUM, TASK_TYPES, ZONE_XP, XP_PER_LEVEL, zoneComplete, zoneUnlocked } from '../../data/kids/zoneData'
 
 const {
@@ -256,7 +260,7 @@ export default function KidsDashboard() {
   const [completedTasks, setCompletedTasks] = useState([])
   const [xp, setXp]                         = useState(0)
   const [level, setLevel]                   = useState(1)
-  const [streak]                            = useState(5)
+  const [streak, setStreak]                 = useState(0)
 
   const [ariaMode, setAriaMode] = useState('idle')
   const [ariaMsg,  setAriaMsg]  = useState(null)
@@ -278,6 +282,7 @@ export default function KidsDashboard() {
 
   const themeColor = activeTheme ? activeTheme.color : '#3B82F6'
   const isHotStreak = streak >= 3
+  const lb = useLeaderboard({ userId: profile?.id, username: profile?.username, xp, enabled: !loading && !!profile?.id })
 
   const triggerAria = useCallback((mode, msg = null, ms = 5000) => {
     setAriaMode(mode)
@@ -294,8 +299,9 @@ export default function KidsDashboard() {
 
   const saveShopProgress = useCallback((newGems, newOwned, newFrame, newTheme, userId) => {
     localStorage.setItem(`eduai_shop_${userId}`, JSON.stringify({
-      gems: newGems, ownedItems: newOwned, activeFrame: newFrame, activeTheme: newTheme
+      gems: newGems, ownedItems: newOwned, activeFrame: newFrame, activeTheme: newTheme, updatedAt: Date.now()
     }))
+    pushProgress(userId) // keep the cloud copy in step
   }, [])
 
   const handleBuyItem = useCallback((item) => {
@@ -365,6 +371,10 @@ export default function KidsDashboard() {
         if (!session?.user) return navigate('/login')
         const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
         setProfile(data)
+        await syncRatingsFromCloud(session.user.id) // so the leaderboard shows the cloud Brain Power on a new device
+
+        await syncProgressFromCloud(session.user.id) // merge cloud + this device
+        setStreak(touchStreak(session.user.id))        // real day streak
 
         const savedProgress = localStorage.getItem(`eduai_progress_${session.user.id}`)
         if (savedProgress) {
@@ -512,26 +522,8 @@ export default function KidsDashboard() {
         {/* ── AI BUDDY HERO ── */}
         <BuddyHeroCard onOpen={openBuddy} />
 
-        {/* ── LEADERBOARD WIDGET ── */}
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
-          style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 100%)', border: '2px solid #4F46E5', borderRadius: 24, padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, boxShadow: '0 12px 30px rgba(49, 46, 129, 0.4)', marginBottom: 32, position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: -50, right: -50, width: 150, height: 150, background: 'radial-gradient(circle, rgba(251,191,36,0.2) 0%, transparent 70%)', filter: 'blur(20px)', pointerEvents: 'none' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, zIndex: 1 }}>
-            <div style={{ background: 'linear-gradient(135deg, #FBBF24, #D97706)', padding: 12, borderRadius: 16, boxShadow: '0 4px 12px rgba(251,191,36,0.3)' }}>
-              <Trophy size={28} color="#ffffff" strokeWidth={2.5} />
-            </div>
-            <div>
-              <div style={{ fontSize: 12, color: '#A5B4FC', fontWeight: 900, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 4 }}>Weekly Leaderboard</div>
-              <div style={{ fontSize: 16, color: '#ffffff', fontWeight: 800, fontFamily: "'Syne', sans-serif" }}>
-                You're in the <span style={{ color: '#FCD34D', fontWeight: 900, textShadow: '0 0 10px rgba(251,191,36,0.5)' }}>Top 10%</span> of Explorers! 🚀
-              </div>
-            </div>
-          </div>
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsLeaderboardOpen(true)}
-            style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '10px 16px', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)', zIndex: 1 }}>
-            View Ranks <ChevronRight size={16} strokeWidth={3} />
-          </motion.button>
-        </motion.div>
+        {/* ── LEADERBOARD WIDGET (live data) ── */}
+        <LeaderboardWidget lb={lb} onOpen={() => { lb.refresh(); setIsLeaderboardOpen(true) }} />
 
         {/* Title */}
         <motion.div initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', marginBottom: 36 }}>
@@ -649,7 +641,7 @@ export default function KidsDashboard() {
       <AIMascot mode={ariaMode} customMessage={ariaMsg} isActive={!!selectedZone} />
 
       <KidsShop isOpen={isShopOpen} onClose={() => setIsShopOpen(false)} gems={gems} onBuy={handleBuyItem} ownedItems={ownedItems} activeFrame={activeFrame} activeTheme={activeTheme} onEquip={handleEquipItem} />
-      <LeaderboardModal isOpen={isLeaderboardOpen} onClose={() => setIsLeaderboardOpen(false)} profile={profile} currentXp={xp} currentStreak={streak} />
+      <LeaderboardModal isOpen={isLeaderboardOpen} onClose={() => setIsLeaderboardOpen(false)} lb={lb} userId={profile?.id} />
     </div>
   )
 }

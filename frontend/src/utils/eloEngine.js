@@ -138,10 +138,12 @@ export function loadRatings(userId = 'guest') {
   }
 }
 
-export function saveRatings(ratings, userId = 'guest') {
+export function saveRatings(ratings, userId = 'guest', stamp = true) {
+  const out = stamp ? { ...ratings, updatedAt: Date.now() } : ratings;
   try {
-    localStorage.setItem(STORAGE_PREFIX + userId, JSON.stringify(ratings));
+    localStorage.setItem(STORAGE_PREFIX + userId, JSON.stringify(out));
   } catch {
     // Storage blocked or full: keep playing with in-memory ratings.
   }
+  return out;
 }

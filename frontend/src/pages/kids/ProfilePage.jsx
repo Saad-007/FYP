@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
-import KidsCanvas from '../../components/kids/Shared/KidsCanvas'
 import {
   ArrowLeft, Star, Flame, Diamond, Brain, Activity,
   Sparkles, Rocket, Trophy, Award, Target, Zap,
@@ -10,11 +9,15 @@ import {
 } from 'lucide-react'
 import { XP_PER_LEVEL } from '../../data/kids/zoneData'
 import { useAuthStore } from '../../store/authStore'
+import { supabase } from '../../lib/supabase'
+import { loadProfileData } from '../../utils/profileStats'
+
+const BADGE_ICONS = { sparkles: Sparkles, rocket: Rocket, shield: ShieldCheck, award: Award, brain: Brain, trophy: Trophy, flame: Flame, zap: Zap, activity: Activity, target: Target, star: Star, diamond: Diamond }
 
 // ── responsive hook ──────────────────────────────────────
 function useBreakpoint() {
   const [width, setWidth] = useState(
-  typeof window !== 'undefined' ? window.innerWidth : 1200
+    typeof window !== 'undefined' ? window.innerWidth : 1200
   )
   useEffect(() => {
     const fn = () => setWidth(window.innerWidth)
@@ -33,50 +36,52 @@ export default function KidsProfilePage() {
   const location  = useLocation()
   const navigate  = useNavigate()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
-  const [showCanvas, setShowCanvas] = useState(false)
   const { isMobile, isTablet, isDesktop } = useBreakpoint()
 
-  const { user, logout } = useAuthStore()
+  const { user: storeUser, logout } = useAuthStore()
 
-  const {
-    profile        = null,
-    xp             = 3450,
-    level          = 5,
-    streak         = 4,
-    gems           = 1250,
-    completedTasks = ['zone1_visual', 'zone1_story', 'zone2_logic', 'zone3_visual'],
-    activeFrame    = null,
-  } = location.state || {}
+  // Real data (cloud + this device), loaded here so a refresh or a new device still works
+  const [stats, setStats] = useState(null)
+  useEffect(() => {
+    let off = false
+    loadProfileData(location.state).then(s => { if (!off) setStats(s) }).catch(() => { if (!off) setStats({ noUser: true }) })
+    return () => { off = true }
+  }, [location.state])
+  useEffect(() => { if (stats?.noUser) navigate('/login', { replace: true }) }, [stats, navigate])
+
+  if (!stats || stats.noUser) {
+    return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', fontFamily: "'Nunito', sans-serif", fontWeight: 800, color: '#64748B' }}>Loading your stats… ✨</div>
+  }
+
+  const { profile, xp, level, streak, gems, activeFrame } = stats
+  const user = stats.user || storeUser
 
   const onBack      = () => navigate('/kids/dashboard')
-  const handleLogout = () => { logout(); navigate('/login') }
+  const handleLogout = async () => {
+    try { await supabase.auth.signOut() } catch { /* still leave */ }
+    try { logout?.() } catch { /* store may not have it */ }
+    navigate('/login')
+  }
 
   const joinDate = user?.created_at
     ? new Date(user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-    : 'May 2026'
+    : null
 
   const xpInLevel  = xp % XP_PER_LEVEL
   const xpPercent  = Math.round((xpInLevel / XP_PER_LEVEL) * 100)
   const xpToNext   = XP_PER_LEVEL - xpInLevel
 
   const skills = [
-    { name: 'Logical Thinking',   value: 75, color: '#10B981', icon: Brain,       desc: 'Puzzles & Flowcharts' },
-    { name: 'Visual Recognition', value: 88, color: '#EC4899', icon: EyeIcon,     desc: 'Sorting & Patterns'  },
-    { name: 'AI Awareness',       value: 60, color: '#3B82F6', icon: ShieldCheck, desc: 'Voice, Chat & Ethics' },
+    { name: 'Logical Thinking',   value: stats.skills.logic,  color: '#10B981', icon: Brain,       desc: 'Logic puzzles · your rating' },
+    { name: 'Visual Recognition', value: stats.skills.visual, color: '#EC4899', icon: EyeIcon,     desc: 'Sorting & spotting · your rating'  },
+    { name: 'AI Awareness',       value: stats.skills.zones,  color: '#3B82F6', icon: ShieldCheck, desc: 'Zones completed' },
   ]
 
-  const weeklyData = [
-    { day: 'Mon', xp: 120 }, { day: 'Tue', xp: 350 }, { day: 'Wed', xp: 200 },
-    { day: 'Thu', xp: 450 }, { day: 'Fri', xp: 100 }, { day: 'Sat', xp: 0   }, { day: 'Sun', xp: 500 },
-  ]
+  const weeklyData = stats.weekly
   const maxWeeklyXP   = Math.max(...weeklyData.map(d => d.xp))
   const totalWeeklyXP = weeklyData.reduce((s, d) => s + d.xp, 0)
 
-  const recentActivity = [
-    { id: 1, type: 'mission', title: 'AI Explorer Visual Task',   zone: 'Zone 1', time: '2 hours ago', xp: 50,  icon: Zap   },
-    { id: 2, type: 'level',   title: 'Reached Level 5',           zone: 'System', time: '1 day ago',   xp: 100, icon: Award },
-    { id: 3, type: 'mission', title: 'Data Detectives Logic Task', zone: 'Zone 2', time: '2 days ago',  xp: 100, icon: Zap   },
-  ]
+  const recentActivity = stats.recent.map(a => ({ ...a, type: 'mission', icon: Zap }))
 
   const containerVariants = {
     hidden:  { opacity: 0 },
@@ -218,17 +223,6 @@ export default function KidsProfilePage() {
                 </div>
               </div>
 
-            <button
-               onClick={() => setShowCanvas(true)}
-              style={{
-              background: '#EEF2FF', color: '#6366F1', border: 'none',
-              padding: '6px 14px', borderRadius: '10px', fontSize: '12px',
-            fontWeight: 800, cursor: 'pointer', marginBottom: '12px',
-  }}
->
-             🎨 Draw Your Avatar
-             </button>
-
               <h2 style={{
                 margin: '0 0 4px',
                 fontSize: isMobile ? '18px' : '22px',
@@ -249,11 +243,13 @@ export default function KidsProfilePage() {
               {/* Meta */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '18px' }}>
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '13px', color: '#64748B', fontWeight: 700 }}>
-                  <Mail size={13} /> {user?.email || 'student@eduai.com'}
+                  <Mail size={13} /> {user?.email || ''}
                 </span>
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '13px', color: '#64748B', fontWeight: 700 }}>
-                  <CalendarDays size={13} /> Joined {joinDate}
-                </span>
+                {joinDate && (
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '13px', color: '#64748B', fontWeight: 700 }}>
+                    <CalendarDays size={13} /> Joined {joinDate}
+                  </span>
+                )}
               </div>
 
               {/* Level pill */}
@@ -266,6 +262,9 @@ export default function KidsProfilePage() {
                 marginBottom: '18px',
               }}>
                 <Target size={16} /> Level {level} Explorer
+              </div>
+              <div data-testid="brain-chip" style={{ margin: '-6px 0 18px', fontSize: 13, fontWeight: 900, color: '#6D28D9', fontFamily: "'DM Mono', monospace" }}>
+                🧠 Brain Power {stats.brain.elo} · {stats.brain.badge}
               </div>
 
               {/* XP progress bar */}
@@ -338,21 +337,14 @@ export default function KidsProfilePage() {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 900, color: '#0F172A' }}>Your Badges</h3>
-              <span style={{ fontSize: '11px', fontWeight: 800, color: '#94A3B8' }}>6 / 12 earned</span>
+              <span style={{ fontSize: '11px', fontWeight: 800, color: '#94A3B8' }}>{stats.badges.filter(b => b.earned).length} / {stats.badges.length} earned</span>
             </div>
             <div style={{
               display: 'grid',
               gridTemplateColumns: isMobile ? 'repeat(3, 1fr)' : 'repeat(3, 1fr)',
               gap: isMobile ? '8px' : '10px',
             }}>
-              {[
-                { icon: Sparkles,    color: '#FBBF24', bg: '#FFFBEB', title: 'Novice',   earned: true  },
-                { icon: Rocket,      color: '#3B82F6', bg: '#EFF6FF', title: 'Explorer', earned: true  },
-                { icon: ShieldCheck, color: '#10B981', bg: '#ECFDF5', title: 'Guardian', earned: true  },
-                { icon: Award,       color: '#EC4899', bg: '#FDF2F8', title: 'Master',   earned: true  },
-                { icon: Brain,       color: '#8B5CF6', bg: '#F5F3FF', title: 'Genius',   earned: true  },
-                { icon: Trophy,      color: '#F43F5E', bg: '#FFF1F2', title: 'Legend',   earned: false },
-              ].map((badge, i) => (
+              {stats.badges.map(b => ({ ...b, icon: BADGE_ICONS[b.iconKey] })).map((badge, i) => (
                 <div
                   key={i}
                   style={{
@@ -444,7 +436,7 @@ export default function KidsProfilePage() {
                   padding: '5px 12px', borderRadius: '8px',
                   fontSize: '12px', fontWeight: 800, color: '#16A34A',
                 }}>
-                  <TrendingUp size={13} /> +15% this week
+                  <TrendingUp size={13} /> {stats.weekChange === null ? (totalWeeklyXP > 0 ? 'First week of XP! 🎉' : 'Earn XP to fill this chart') : stats.weekChange >= 0 ? `+${stats.weekChange}% vs last week` : 'Keep going! 💪'}
                 </div>
                 <div style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 700 }}>
                   Total: <span style={{ color: '#0F172A', fontWeight: 900 }}>{totalWeeklyXP.toLocaleString()} XP</span>
@@ -655,6 +647,9 @@ export default function KidsProfilePage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {recentActivity.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '18px 8px', fontSize: 13, fontWeight: 800, color: '#94A3B8' }}>Finish a task and it will show up here! 🌟</div>
+              )}
               {recentActivity.map((act, i) => (
                 <div
                   key={act.id}
@@ -798,27 +793,7 @@ export default function KidsProfilePage() {
           </motion.div>
         )}
       </AnimatePresence>
-      {showCanvas && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 200, padding: 20,
-        }}>
-          <div>
-            <KidsCanvas />
-            <button
-              onClick={() => setShowCanvas(false)}
-              style={{
-                marginTop: 10, width: '100%', background: '#09090B', color: '#fff',
-                padding: '10px', borderRadius: '12px', border: 'none',
-                fontWeight: 800, cursor: 'pointer',
-              }}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+
     </div>
   )
 }
@@ -837,4 +812,3 @@ function EyeIcon(props) {
     </svg>
   )
 }
-
