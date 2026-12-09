@@ -43,14 +43,14 @@ export default function OverviewView({ data, loading, error, C }) {
       variants={containerVariants}
       initial="hidden"
       animate="visible"
-      style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 'clamp(22px, 5vw, 32px)', width: '100%', maxWidth: 1000, margin: '0 auto', minWidth: 0 }}
     >
       {/* Header */}
       <motion.div variants={itemVariants}>
-        <h1 style={{ fontSize: '32px', fontWeight: 700, margin: '0 0 8px', color: C.text, letterSpacing: '-0.5px' }}>
+        <h1 style={{ fontSize: 'clamp(22px, 5.5vw, 32px)', fontWeight: 700, margin: '0 0 8px', color: C.text, letterSpacing: '-0.5px', overflowWrap: 'anywhere' }}>
           Welcome back
         </h1>
-        <p style={{ fontSize: '14px', color: C.muted, margin: 0, fontWeight: 500 }}>
+        <p style={{ fontSize: '14px', color: C.muted, margin: 0, fontWeight: 500, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
           {data.motivationalQuote}
         </p>
       </motion.div>
@@ -62,16 +62,17 @@ export default function OverviewView({ data, loading, error, C }) {
           background: `linear-gradient(135deg, ${C.accent}15, ${C.purple}15)`,
           border: `1px solid ${C.accent}30`,
           borderRadius: '14px',
-          padding: '28px',
+          padding: 'clamp(16px, 4.5vw, 28px)',
+          minWidth: 0,
           backdropFilter: 'blur(10px)',
         }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px clamp(12px, 4vw, 32px)', marginBottom: '24px' }}>
           <div>
             <div style={{ fontSize: '12px', color: C.muted, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
               Current Level
             </div>
-            <div style={{ fontSize: '42px', fontWeight: 900, color: C.accent, lineHeight: 1 }}>
+            <div style={{ fontSize: 'clamp(30px, 8vw, 42px)', fontWeight: 900, color: C.accent, lineHeight: 1 }}>
               {data.level}
             </div>
           </div>
@@ -79,7 +80,7 @@ export default function OverviewView({ data, loading, error, C }) {
             <div style={{ fontSize: '12px', color: C.muted, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
               Skill Rating
             </div>
-            <div style={{ fontSize: '36px', fontWeight: 900, color: C.green }}>
+            <div style={{ fontSize: 'clamp(26px, 7vw, 36px)', fontWeight: 900, color: C.green, lineHeight: 1 }}>
               {data.skillRating.toFixed(1)}
             </div>
           </div>
@@ -87,7 +88,7 @@ export default function OverviewView({ data, loading, error, C }) {
 
         {/* XP Bar */}
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '2px 12px', marginBottom: '10px' }}>
             <span style={{ fontSize: '12px', color: C.muted, fontWeight: 600 }}>Experience Points</span>
             <span style={{ fontSize: '12px', fontWeight: 700, color: C.text }}>
               {data.totalXP.toLocaleString()} / {data.nextLevelXP.toLocaleString()}
@@ -121,8 +122,8 @@ export default function OverviewView({ data, loading, error, C }) {
         variants={itemVariants}
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-          gap: '16px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 126px), 1fr))',
+          gap: 'clamp(10px, 3vw, 16px)',
         }}
       >
         {[
@@ -140,7 +141,8 @@ export default function OverviewView({ data, loading, error, C }) {
                 background: C.raised,
                 border: `1px solid ${C.border}`,
                 borderRadius: '12px',
-                padding: '20px',
+                padding: 'clamp(14px, 3.5vw, 20px)',
+                minWidth: 0,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
@@ -158,10 +160,10 @@ export default function OverviewView({ data, loading, error, C }) {
                   <Icon size={18} color={stat.color} strokeWidth={2.2} />
                 </div>
               </div>
-              <div style={{ fontSize: '24px', fontWeight: 900, color: C.text, marginBottom: '4px' }}>
+              <div style={{ fontSize: 'clamp(20px, 5vw, 24px)', fontWeight: 900, color: C.text, marginBottom: '4px', overflowWrap: 'anywhere' }}>
                 {stat.value}
               </div>
-              <div style={{ fontSize: '11px', color: C.muted, fontWeight: 600 }}>
+              <div style={{ fontSize: '12px', color: C.muted, fontWeight: 600 }}>
                 {stat.label}
               </div>
             </motion.div>
@@ -183,11 +185,12 @@ export default function OverviewView({ data, loading, error, C }) {
                 background: C.raised,
                 border: `1px solid ${C.border}`,
                 borderRadius: '12px',
-                padding: '16px',
+                padding: 'clamp(12px, 3.5vw, 16px)',
+                minWidth: 0,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: C.text }}>{m.label}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px 12px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: C.text, overflowWrap: 'anywhere' }}>{m.label}</span>
                 <span style={{ fontSize: '12px', fontWeight: 700, color: C.accent }}>
                   {m.value} / {m.max}
                 </span>
@@ -203,7 +206,7 @@ export default function OverviewView({ data, loading, error, C }) {
               >
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: `${(m.value / m.max) * 100}%` }}
+                  animate={{ width: `${Math.min(100, m.max ? (m.value / m.max) * 100 : 0)}%` }}
                   transition={{ delay: idx * 0.1, duration: 1.2, ease: 'easeOut' }}
                   style={{
                     height: '100%',
@@ -238,10 +241,13 @@ export default function OverviewView({ data, loading, error, C }) {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: '2px 12px',
+                flexWrap: 'wrap',
+                minWidth: 0,
               }}
             >
-              <span style={{ fontSize: '13px', color: C.text, fontWeight: 500 }}>{activity.title}</span>
-              <span style={{ fontSize: '11px', color: C.muted, fontWeight: 600 }}>{activity.time}</span>
+              <span style={{ fontSize: '13px', color: C.text, fontWeight: 500, minWidth: 0, flex: '1 1 160px', overflowWrap: 'anywhere' }}>{activity.title}</span>
+              <span style={{ fontSize: '12px', color: C.muted, fontWeight: 600, whiteSpace: 'nowrap' }}>{activity.time}</span>
             </motion.div>
           ))}
         </div>

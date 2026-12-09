@@ -38,7 +38,7 @@ function useBreakpoint() {
 
 export default function Overview({ track, profile, xp, streak, level, onOpenWorkspace, onOpenTheory }) {
   const { C } = useTheme()
-  const { isMobile, isDesktop } = useBreakpoint()
+  const { isMobile, isTablet, isDesktop } = useBreakpoint()
 
   const [completedIds, setCompletedIds] = useState([])
   const [historyRows, setHistoryRows] = useState([])
@@ -146,17 +146,19 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
   }, [historyRows])
 
   const tier = getTierFromElo(liveStats.elo)
-  const statCols = isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)'
-  const mainCols = isDesktop ? '1fr 300px' : '1fr'
+  // minmax(0, 1fr): a wide chart or long text can never stretch the column past the screen
+  const statCols = 'repeat(auto-fit, minmax(min(100%, 136px), 1fr))'
+  const mainCols = isDesktop ? 'minmax(0, 1fr) 320px' : 'minmax(0, 1fr)'
+  const sideCols = isTablet ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)'
 
   return (
-    <div style={{ maxWidth: 1160, margin: '0 auto' }}>
+    <div style={{ maxWidth: 1160, width: '100%', minWidth: 0, margin: '0 auto' }}>
       {/* Heading */}
       <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: isMobile ? 17 : 20, fontWeight: 700, color: C.text, letterSpacing: '-0.03em', marginBottom: 3 }}>
+        <h1 style={{ fontSize: 'clamp(17px, 3vw, 20px)', fontWeight: 700, color: C.text, letterSpacing: '-0.03em', marginBottom: 3, overflowWrap: 'anywhere' }}>
           Welcome back, {profile?.username || 'Developer'}
         </h1>
-        <p style={{ fontSize: 12, color: C.muted }}>
+        <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>
           {track.title} · {done} of {modules.length} modules complete · {trackProgress}% through the track · Elo {liveStats.elo} ({tier})
         </p>
       </div>
@@ -173,18 +175,18 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
       <div style={{ display: 'grid', gridTemplateColumns: mainCols, gap: 16 }}>
 
         {/* LEFT */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
 
           {/* Adaptive Recommended Hero */}
           {active && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
               style={{ background: C.raised, border: `1px solid ${C.borderL}`, borderRadius: 14, padding: isMobile ? '16px' : '20px 22px', display: 'flex', alignItems: isMobile ? 'flex-start' : 'center', gap: 16, flexDirection: isMobile ? 'column' : 'row' }}
             >
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : 'auto' }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: C.accent, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 7 }}>
                   Adaptive Next Lab · Matched to Elo {liveStats.elo}
                 </div>
-                <div style={{ fontSize: isMobile ? 15 : 17, fontWeight: 700, color: C.text, marginBottom: 10 }}>{active.title}</div>
+                <div style={{ fontSize: isMobile ? 15 : 17, fontWeight: 700, color: C.text, marginBottom: 10, overflowWrap: 'anywhere' }}>{active.title}</div>
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                   <span style={{ fontSize: 12, color: C.muted, display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> {active.dur}</span>
                   <span style={{ fontSize: 12, color: C.amber, display: 'flex', alignItems: 'center', gap: 4 }}><Zap size={12} /> Elo {active.task_elo}</span>
@@ -194,7 +196,7 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
 
               <button
                 onClick={() => active.type === 'theory' ? onOpenTheory(active) : onOpenWorkspace(active.id)}
-                style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.text, color: C.bg, padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', alignSelf: isMobile ? 'stretch' : 'auto', justifyContent: 'center' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.text, color: C.bg, padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', alignSelf: isMobile ? 'stretch' : 'auto', justifyContent: 'center', minHeight: 44 }}
               >
                 <Play size={13} fill={C.bg} /> {active.type === 'theory' ? 'Start Theory' : 'Start Coding'}
               </button>
@@ -241,19 +243,19 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
                   <div style={{ width: 36, height: 36, borderRadius: 9, background: `${proj.accent}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Briefcase size={15} color={proj.accent} />
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 4 }}>{proj.title}</div>
+                  <div style={{ flex: 1, minWidth: isMobile ? 'calc(100% - 52px)' : 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 4, overflowWrap: 'anywhere' }}>{proj.title}</div>
                     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                       {proj.tech.map(t => <span key={t} style={{ fontSize: 10, color: C.muted, background: C.raised, border: `1px solid ${C.border}`, padding: '2px 6px', borderRadius: 4 }}>{t}</span>)}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, marginLeft: isMobile ? 48 : 0 }}>
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>+{proj.xp.toLocaleString()} XP</div>
                       <div style={{ fontSize: 11, color: C.muted }}>{proj.dur}</div>
                     </div>
                     <button onClick={() => onOpenWorkspace('free-sandbox')}
-                      style={{ background: C.raised, border: `1px solid ${C.border}`, color: C.textSub, padding: '6px 11px', borderRadius: 7, fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.12s' }}
+                      style={{ background: C.raised, border: `1px solid ${C.border}`, color: C.textSub, padding: '8px 14px', minHeight: 36, borderRadius: 7, fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.12s' }}
                       onMouseEnter={e => { e.currentTarget.style.background = C.accent; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = C.accent }}
                       onMouseLeave={e => { e.currentTarget.style.background = C.raised; e.currentTarget.style.color = C.textSub; e.currentTarget.style.borderColor = C.border }}
                     >Start</button>
@@ -265,24 +267,24 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
         </div>
 
         {/* RIGHT */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: sideCols, gap: 14, alignContent: 'start', minWidth: 0 }}>
 
           {/* Live Skill Radar */}
-          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px' }}>
+          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px', minWidth: 0 }}>
             <SectionHeader title="Skill Proficiency" sub="Computed live from passed labs" />
             <ResponsiveContainer width="100%" height={190}>
-              <RadarChart data={liveSkillData}>
+              <RadarChart data={liveSkillData} outerRadius={isMobile ? '58%' : '70%'} margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
                 <PolarGrid stroke={C.border} />
-                <PolarAngleAxis dataKey="skill" tick={{ fontSize: 10, fill: C.muted }} />
+                <PolarAngleAxis dataKey="skill" tick={{ fontSize: isMobile ? 9 : 10, fill: C.muted }} />
                 <Radar dataKey="A" stroke={C.accent} fill={C.accent} fillOpacity={0.15} strokeWidth={1.5} dot={false} />
               </RadarChart>
             </ResponsiveContainer>
             <Divider my={10} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px' }}>
               {liveSkillData.map(s => (
                 <div key={s.skill}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-                    <span style={{ fontSize: 11, color: C.muted }}>{s.skill}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 3 }}>
+                    <span style={{ fontSize: 11, color: C.muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.skill}</span>
                     <span style={{ fontSize: 11, fontWeight: 600, color: C.textSub }}>{s.A}%</span>
                   </div>
                   <ProgressBar value={s.A} color={C.accent} height={3} />
@@ -292,7 +294,7 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
           </div>
 
           {/* Live Weekly Activity */}
-          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px' }}>
+          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px', minWidth: 0 }}>
             <SectionHeader title="Weekly Activity" sub="Live XP earned (last 7 days)" />
             <ResponsiveContainer width="100%" height={110}>
               <AreaChart data={liveActivityData} margin={{ top: 2, right: 2, left: -30, bottom: 0 }}>
@@ -312,7 +314,7 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
           </div>
 
           {/* All tracks (Live Progress) */}
-          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px' }}>
+          <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '16px', minWidth: 0, gridColumn: isTablet ? '1 / -1' : 'auto' }}>
             <SectionHeader title="All Tracks" sub="30 Auto-Graded Labs" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {CAREER_TRACKS.map(t => {
@@ -323,7 +325,7 @@ export default function Overview({ track, profile, xp, streak, level, onOpenWork
                 const tPct = tMods.length > 0 ? Math.round((tDone / tMods.length) * 100) : 0
                 return (
                   <div key={t.id}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '2px 8px', marginBottom: 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                         {TIcon && <TIcon size={13} color={t.accent} />}
                         <span style={{ fontSize: 12, fontWeight: isActive ? 600 : 400, color: isActive ? C.text : C.muted }}>{t.title}</span>

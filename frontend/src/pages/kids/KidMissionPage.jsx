@@ -12,7 +12,7 @@ import BrainPowerMeter   from '../../components/kids/mission/BrainPowerMeter'
 import TaskTabBar        from '../../components/kids/Shared/TaskTabBar'
 import AIMascot          from '../../components/kids/Shared/AIMascot'
 import { ZONE_CURRICULUM, XP_MAP, TASK_TYPES, XP_PER_LEVEL } from '../../data/kids/zoneData'
-import { createRatings, loadRatings, saveRatings, applyTaskResult, determineNextTaskVariant, TASK_RATINGS } from '../../utils/eloEngine'
+import { createRatings, loadRatings, saveRatings, applyTaskResult, calculateExpectedScore, K_FACTOR, determineNextTaskVariant, TASK_RATINGS } from '../../utils/eloEngine'
 import { buildTaskVariant } from '../../utils/taskVariants'
 import { syncRatingsFromCloud, pushRatings } from '../../utils/eloSync'
 import { syncProgressFromCloud, pushProgress, logTaskEvent } from '../../utils/progressSync'
@@ -115,7 +115,7 @@ export default function KidMissionPage() {
   }, [taskType, triggerAria])
 
   // ── Save XP, task and gems (idempotent) ──
-  const saveProgressGlobally = useCallback((taskId, earnedXp, metrics, tier) => {
+  const saveProgressGlobally = useCallback((taskId, earnedXp, metrics, tier, elo) => {
     if (!userId) return
 
     const progressKey = `eduai_progress_${userId}`
@@ -149,6 +149,7 @@ export default function KidMissionPage() {
       zone_id: zoneId, task_type: taskId, tier: tier || null, xp: earnedXp,
       score: metrics?.unrated ? null : (metrics?.performanceScore ?? null),
       wrong_count: metrics?.wrongCount ?? 0, hints_used: metrics?.hintsUsed ?? 0, time_spent: metrics?.timeSpent ?? 0,
+      ...(elo || {}), // skill, task_elo, expected_e, k_factor, elo_before, elo_after, delta (empty when the result was not rated)
     })
   }, [userId, zoneId])
 
@@ -165,13 +166,19 @@ export default function KidMissionPage() {
     const next = [...completed, activeTask]
 
     setTotalXp(p => p + xpEarned)
-    saveProgressGlobally(activeTask, xpEarned, metrics, tier)
     setCompleted(next)
 
     // Update the ELO rating (skipped when the result was not judged, e.g. offline drawing demo)
+    let elo = null
     if (!metrics?.unrated) {
       const score = metrics?.performanceScore ?? 0.7
+      const skillKey = `${activeTask}Elo`
       const res = applyTaskResult(ratings, { skill: activeTask, difficultyRating: TASK_RATINGS[tier], performanceScore: score })
+      elo = {
+        skill: activeTask, task_elo: TASK_RATINGS[tier], k_factor: K_FACTOR,
+        expected_e: Number(calculateExpectedScore(ratings[skillKey], TASK_RATINGS[tier]).toFixed(3)),
+        elo_before: ratings[skillKey], elo_after: res.ratings[skillKey], delta: res.delta,
+      }
       setRatings(res.ratings)
       const saved = saveRatings(res.ratings, userId || 'guest')
       if (userId) pushRatings(userId, saved) // cloud copy; failures are ignored
@@ -183,6 +190,7 @@ export default function KidMissionPage() {
         }) }))
       }
     }
+    saveProgressGlobally(activeTask, xpEarned, metrics, tier, elo) // progress + history row (with the rating maths)
 
     if (ORDER.every(t => next.includes(t))) {
       triggerAria('happy', `+${xpEarned} XP! Zone complete. You're a true AI Hero!`, 8000)
@@ -210,23 +218,52 @@ export default function KidMissionPage() {
   const allDone = ORDER.every(t => completed.includes(t))
 
   return (
-    <div style={{ minHeight: '100vh', background: '#FAFAFA', fontFamily: "'Nunito',sans-serif" }}>
+    <div className="mission-root" style={{ minHeight: '100vh', background: '#FAFAFA', fontFamily: "'Nunito',sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Syne:wght@700;800;900&family=DM+Mono:wght@500;600&display=swap');
 
+        .mission-root { min-height: 100vh; min-height: 100dvh; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+        .mission-root, .mission-root * { box-sizing: border-box; }
+        .top-bar-container { padding-left: max(24px, env(safe-area-inset-left)) !important; padding-right: max(24px, env(safe-area-inset-right)) !important; }
+        .top-bar-title-wrap { min-width: 0; }
+        .top-bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .main-content { padding-left: max(20px, env(safe-area-inset-left)) !important; padding-right: max(20px, env(safe-area-inset-right)) !important; padding-bottom: max(80px, calc(60px + env(safe-area-inset-bottom))) !important; }
+        .task-container { min-width: 0; }
+        .task-container img, .task-container svg, .task-container canvas, .task-container video { max-width: 100%; }
+        .instruction-box span { min-width: 0; overflow-wrap: anywhere; }
+        .mission-title { overflow-wrap: anywhere; }
+        .next-btn { max-width: 100%; }
+        @media (min-width: 1100px) {
+          .main-content { max-width: 880px !important; }
+          .task-container { padding: 40px !important; }
+        }
         @media (max-width: 768px) {
-          .top-bar-container { padding: 0 12px !important; gap: 8px !important; }
+          .top-bar-container { padding-left: max(12px, env(safe-area-inset-left)) !important; padding-right: max(12px, env(safe-area-inset-right)) !important; gap: 8px !important; height: 60px !important; }
+          .main-content { padding-left: max(12px, env(safe-area-inset-left)) !important; padding-right: max(12px, env(safe-area-inset-right)) !important; }
           .top-bar-subtitle { display: none !important; }
           .top-bar-title { font-size: 14px !important; }
           .top-bar-back-btn { padding: 6px 10px !important; font-size: 12px !important; gap: 4px !important; }
           .top-bar-xp { padding: 6px 10px !important; font-size: 11px !important; gap: 4px !important; }
-          .main-content { padding: 20px 12px 80px !important; }
+          .main-content { padding-top: 20px !important; }
+          .next-btn { padding: 14px 26px !important; font-size: 15px !important; }
           .task-container { padding: 20px 16px !important; border-radius: 24px !important; }
           .task-header-meta { flex-wrap: wrap; gap: 8px !important; margin-bottom: 16px !important; }
           .task-xp-badge { margin-left: 0 !important; }
           .instruction-box { flex-direction: column !important; gap: 8px !important; padding: 12px 16px !important; }
           .instruction-box svg { display: none !important; }
           .progress-strip { flex-wrap: wrap !important; gap: 12px !important; padding: 12px 16px !important; border-radius: 16px !important; }
+        }
+        @media (max-width: 380px) {
+          .top-bar-back-btn span.back-label { display: none; }
+          .top-bar-xp .xp-session { display: none; }
+          .task-container { padding: 16px 12px !important; border-radius: 20px !important; }
+          .task-header-meta span { letter-spacing: 1px !important; }
+        }
+        /* landscape phones: keep the bar slim so the task has room */
+        @media (max-height: 480px) {
+          .top-bar-container { height: 48px !important; }
+          .main-content { padding-top: 12px !important; }
+          .task-container { padding: 16px 20px !important; }
         }
         @media (max-width: 480px) {
           .progress-label-text { display: none !important; }
@@ -239,9 +276,9 @@ export default function KidMissionPage() {
       <div className="top-bar-container" style={{ position: 'sticky', top: 0, zIndex: 50, height: 70, display: 'flex', alignItems: 'center', gap: 16, padding: '0 24px', background: 'rgba(250,250,250,0.9)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #E4E4E7', boxShadow: '0 4px 20px rgba(0,0,0,0.02)' }}>
         <motion.button className="top-bar-back-btn" whileTap={{ scale: 0.93 }} onClick={() => navigate('/kids/dashboard')}
           style={{ background: '#ffffff', border: '1px solid #E4E4E7', borderRadius: 12, padding: '8px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, color: '#52525B', fontWeight: 800, fontSize: 14, fontFamily: "'Nunito',sans-serif", flexShrink: 0, boxShadow: '0 2px 6px rgba(0,0,0,0.03)' }}>
-          <ArrowLeft size={16} strokeWidth={2.5} /> Map
+          <ArrowLeft size={16} strokeWidth={2.5} /> <span className="back-label">Map</span>
         </motion.button>
-        <div style={{ flex: 1 }}>
+        <div className="top-bar-title-wrap" style={{ flex: 1, minWidth: 0 }}>
           <div className="top-bar-title" style={{ fontSize: 16, fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", letterSpacing: '-0.3px' }}>{zone.label}</div>
           <div className="top-bar-subtitle" style={{ fontSize: 12, color: '#71717A', fontWeight: 700 }}>Finish both tasks to earn your badge</div>
         </div>
@@ -250,7 +287,7 @@ export default function KidMissionPage() {
           <motion.div className="top-bar-xp" initial={{ scale: 0 }} animate={{ scale: 1 }}
             style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(217,119,6,0.1)' }}>
             <Star size={14} color="#D97706" fill="#D97706" />
-            <span style={{ fontSize: 13, fontWeight: 900, color: '#92400E', fontFamily: "'DM Mono',monospace" }}>+{totalXp} XP Session</span>
+            <span style={{ fontSize: 13, fontWeight: 900, color: '#92400E', fontFamily: "'DM Mono',monospace" }}>+{totalXp} XP<span className="xp-session"> Session</span></span>
           </motion.div>
         )}
       </div>
@@ -292,7 +329,7 @@ export default function KidMissionPage() {
               </div>
             )}
 
-            <h2 style={{ fontSize: 'clamp(22px,4vw,28px)', fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", marginBottom: 16, lineHeight: 1.2, letterSpacing: '-0.5px' }}>
+            <h2 className="mission-title" style={{ fontSize: 'clamp(20px,4vw,28px)', fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", marginBottom: 16, lineHeight: 1.2, letterSpacing: '-0.5px' }}>
               {taskData?.title || 'Task Title'}
             </h2>
 
@@ -315,7 +352,7 @@ export default function KidMissionPage() {
                 {lastResult?.skill === activeTask && <BrainPowerMeter ratings={ratings} delta={lastResult.delta} />}
 
                 {!allDone && (
-                  <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                  <motion.button className="next-btn" whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
                     onClick={() => setActiveTask(ORDER.find(t => !completed.includes(t)))}
                     style={{ marginTop: 32, padding: '18px 36px', background: zone.color, color: '#ffffff', border: 'none', borderRadius: 16, fontSize: 16, fontWeight: 900, cursor: 'pointer', fontFamily: "'Nunito',sans-serif", display: 'inline-flex', alignItems: 'center', gap: 10, boxShadow: `0 10px 25px ${zone.glow}` }}>
                     Next Task <ChevronRight size={18} strokeWidth={3} />

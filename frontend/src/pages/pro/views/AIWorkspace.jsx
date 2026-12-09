@@ -15,6 +15,50 @@ const IDE = {
   func: "#61AFEF", number: "#D19A66", operator: "#56B6C2",
 };
 
+// ─── RESPONSIVE HOOKS ──────────────────────────────────────────────────────
+// mobile  : < 768px   -> drawer explorer, two-row titlebar, touch toolbar
+// tablet  : 768-1023  -> docked explorer (narrow), compact titlebar
+// desktop : >= 1024   -> full layout
+function useMedia(query) {
+  const [matches, setMatches] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(query).matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    if (mq.addEventListener) mq.addEventListener("change", update);
+    else mq.addListener(update);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", update);
+      else mq.removeListener(update);
+    };
+  }, [query]);
+  return matches;
+}
+
+// Phone par keyboard khulne se layout viewport (iOS) chhota nahi hota,
+// is liye visualViewport se asli visible height nikalte hain.
+function useKeyboardViewport() {
+  const [vv, setVv] = useState({ h: null, top: 0 });
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const update = () => {
+      const keyboardOpen = v.scale <= 1.01 && window.innerHeight - v.height > 120;
+      setVv(keyboardOpen ? { h: v.height, top: v.offsetTop } : { h: null, top: 0 });
+    };
+    update();
+    v.addEventListener("resize", update);
+    v.addEventListener("scroll", update);
+    return () => {
+      v.removeEventListener("resize", update);
+      v.removeEventListener("scroll", update);
+    };
+  }, []);
+  return vv;
+}
+
 // ─── ICONS (inline SVG) ────────────────────────────────────────────────────
 const Icon = ({ d, size = 14, color = "currentColor", fill = "none", strokeWidth = 2 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
@@ -124,11 +168,24 @@ function tokenize(line) {
 // ─── CODE EDITOR ──────────────────────────────────────────────────────────
 const MONO = "'JetBrains Mono', 'Fira Code', monospace";
 
-function CodeEditor({ code, onChange, onCursorLine }) {
+// Touch keyboards par Tab / brackets nahi hote: quick-insert bar
+const QUICK_KEYS = [
+  { label: "Tab", text: "    " },
+  { label: "(", text: "(" }, { label: ")", text: ")" },
+  { label: "[", text: "[" }, { label: "]", text: "]" },
+  { label: "{", text: "{" }, { label: "}", text: "}" },
+  { label: ":", text: ":" }, { label: "=", text: "=" },
+  { label: '"', text: '"' }, { label: "_", text: "_" }, { label: "#", text: "#" },
+];
+
+function CodeEditor({ code, onChange, onCursorLine, fontSize, touch }) {
   const textareaRef = useRef(null);
   const overlayRef = useRef(null);
   const gutterRef = useRef(null);
   const lines = code.split("\n");
+
+  // Line height px mein: gutter aur editor ki lines hamesha barabar rehti hain
+  const lh = Math.round(fontSize * 1.72 * 10) / 10;
 
   const syncScroll = () => {
     const ta = textareaRef.current;
@@ -137,64 +194,102 @@ function CodeEditor({ code, onChange, onCursorLine }) {
     if (gutterRef.current) gutterRef.current.scrollTop = ta.scrollTop;
   };
 
-  const handleSelect = (e) => {
+  const reportCursor = (e) => {
     const before = e.target.value.slice(0, e.target.selectionStart);
     onCursorLine(before.split("\n").length);
+  };
+
+  const insertText = (txt) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const s = ta.selectionStart;
+    const v = code.slice(0, s) + txt + code.slice(ta.selectionEnd);
+    onChange(v);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = s + txt.length;
+    });
   };
 
   const handleKeyDown = (e) => {
     if (e.key === "Tab") {
       e.preventDefault();
-      const ta = e.target;
-      const s = ta.selectionStart;
-      const v = code.slice(0, s) + "    " + code.slice(ta.selectionEnd);
-      onChange(v);
-      setTimeout(() => { ta.selectionStart = ta.selectionEnd = s + 4; }, 0);
+      insertText("    ");
     }
   };
 
   const shared = {
-    position: "absolute", inset: 0, padding: "14px 0 14px 14px", fontFamily: MONO, fontSize: 12.5,
-    lineHeight: "1.72em", whiteSpace: "pre", overflowX: "auto", overflowY: "auto",
+    position: "absolute", inset: 0, padding: "14px 14px 14px 14px", fontFamily: MONO, fontSize,
+    lineHeight: `${lh}px`, whiteSpace: "pre", margin: 0, border: "none",
   };
 
   return (
-    <div style={{ flex: 1, display: "flex", overflow: "hidden", background: IDE.editor }}>
-      <div ref={gutterRef} style={{ width: 44, background: IDE.editor, flexShrink: 0, borderRight: `1px solid ${IDE.border}`, paddingTop: 14, overflowY: "hidden", userSelect: "none" }}>
-        {lines.map((_, i) => (
-          <div key={i} style={{ height: "1.72em", lineHeight: "1.72em", display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: 10, fontSize: 11, fontFamily: MONO, color: IDE.lineNum }}>{i + 1}</div>
-        ))}
-      </div>
-      <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
-        <div ref={overlayRef} aria-hidden style={{ ...shared, pointerEvents: "none", userSelect: "none" }}>
-          {lines.map((line, i) => (
-            <div key={i} style={{ minHeight: "1.72em" }}>
-              {tokenize(line).map((tok, j) => <span key={j} style={{ color: tok.c }}>{tok.t}</span>)}
-            </div>
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", background: IDE.editor, minWidth: 0 }}>
+      {touch && (
+        <div className="aiw-scrollx" style={{ display: "flex", gap: 4, padding: "5px 8px", background: IDE.sidebar, borderBottom: `1px solid ${IDE.border}`, overflowX: "auto", flexShrink: 0 }}>
+          {QUICK_KEYS.map((k) => (
+            <button
+              key={k.label}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertText(k.text)}
+              style={{ minWidth: k.label === "Tab" ? 48 : 36, height: 32, flexShrink: 0, background: "#181A21", border: `1px solid ${IDE.border}`, borderRadius: 6, color: IDE.text, fontFamily: MONO, fontSize: 14, cursor: "pointer" }}
+            >
+              {k.label}
+            </button>
           ))}
         </div>
-        <textarea
-          ref={textareaRef} value={code} onChange={(e) => onChange(e.target.value)} onScroll={syncScroll} onKeyUp={handleSelect} onClick={handleSelect} onKeyDown={handleKeyDown} spellCheck={false} autoCorrect="off" autoCapitalize="off"
-          style={{ ...shared, background: "transparent", color: "transparent", caretColor: "#528BFF", border: "none", outline: "none", resize: "none", tabSize: 4 }}
-        />
+      )}
+      <div style={{ flex: 1, display: "flex", overflow: "hidden", minHeight: 0 }}>
+        <div ref={gutterRef} style={{ width: touch ? 40 : 44, background: IDE.editor, flexShrink: 0, borderRight: `1px solid ${IDE.border}`, paddingTop: 14, overflowY: "hidden", userSelect: "none" }}>
+          {lines.map((_, i) => (
+            <div key={i} style={{ height: lh, lineHeight: `${lh}px`, display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: 8, fontSize: Math.max(10, fontSize - 2), fontFamily: MONO, color: IDE.lineNum }}>{i + 1}</div>
+          ))}
+        </div>
+        <div style={{ flex: 1, position: "relative", overflow: "hidden", minWidth: 0 }}>
+          <div ref={overlayRef} aria-hidden style={{ ...shared, overflow: "hidden", pointerEvents: "none", userSelect: "none" }}>
+            {lines.map((line, i) => (
+              <div key={i} style={{ minHeight: lh }}>
+                {tokenize(line).map((tok, j) => <span key={j} style={{ color: tok.c }}>{tok.t}</span>)}
+              </div>
+            ))}
+          </div>
+          <textarea
+            ref={textareaRef}
+            value={code}
+            aria-label="Python code editor"
+            wrap="off"
+            onChange={(e) => onChange(e.target.value)}
+            onScroll={syncScroll}
+            onKeyUp={reportCursor}
+            onClick={reportCursor}
+            onSelect={reportCursor}
+            onKeyDown={handleKeyDown}
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            style={{ ...shared, background: "transparent", color: "transparent", caretColor: "#528BFF", outline: "none", resize: "none", tabSize: 4, overflow: "auto", WebkitTextSizeAdjust: "100%" }}
+          />
+        </div>
       </div>
     </div>
   );
 }
 
-function TreeNode({ node, depth = 0, activeFile, onFileClick }) {
+function TreeNode({ node, depth = 0, activeFile, onFileClick, touch }) {
   const [open, setOpen] = useState(node.open ?? true);
   const isFile = node.type === "file";
   const isActive = isFile && node.name === activeFile;
+  const vPad = touch ? 9 : 3;
 
   return (
     <>
-      <div onClick={() => (isFile ? onFileClick(node.name) : setOpen((p) => !p))} style={{ display: "flex", alignItems: "center", gap: 5, padding: `3px 8px 3px ${8 + depth * 12}px`, cursor: "pointer", userSelect: "none", background: isActive ? "rgba(79,142,247,0.12)" : "transparent", borderLeft: `2px solid ${isActive ? "#4F8EF7" : "transparent"}`, transition: "background 0.1s" }} onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "#141720"; }} onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
+      <div onClick={() => (isFile ? onFileClick(node.name) : setOpen((p) => !p))} style={{ display: "flex", alignItems: "center", gap: 5, padding: `${vPad}px 8px ${vPad}px ${8 + depth * 12}px`, cursor: "pointer", userSelect: "none", background: isActive ? "rgba(79,142,247,0.12)" : "transparent", borderLeft: `2px solid ${isActive ? "#4F8EF7" : "transparent"}`, transition: "background 0.1s" }} onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "#141720"; }} onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
         {!isFile && (open ? <ChevDownIcon size={10} color={IDE.textDim} /> : <ChevRightIcon size={10} color={IDE.textDim} />)}
         {isFile ? (node.name.endsWith(".csv") ? <DatabaseIcon size={12} color="#10B981" /> : <FileIcon size={12} color="#4F8EF7" />) : <FolderIcon size={12} color="#F59E0B" open={open} />}
-        <span style={{ fontSize: 11.5, lineHeight: "1.8em", color: isActive ? IDE.text : IDE.textDim, fontWeight: isActive ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{node.name}</span>
+        <span style={{ fontSize: touch ? 13 : 11.5, lineHeight: "1.8em", color: isActive ? IDE.text : IDE.textDim, fontWeight: isActive ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{node.name}</span>
       </div>
-      {!isFile && open && node.children?.map((c) => <TreeNode key={c.name} node={c} depth={depth + 1} activeFile={activeFile} onFileClick={onFileClick} />)}
+      {!isFile && open && node.children?.map((c) => <TreeNode key={c.name} node={c} depth={depth + 1} activeFile={activeFile} onFileClick={onFileClick} touch={touch} />)}
     </>
   );
 }
@@ -222,6 +317,19 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   const initialMatchedMod =
     ALL_MODULES.find((m) => String(m.id) === String(zoneId) || m.taskId === String(zoneId)) || null;
 
+  // ── Responsive flags ──
+  const isMobile  = useMedia("(max-width: 767px)");
+  const isTablet  = useMedia("(min-width: 768px) and (max-width: 1023px)");
+  const isDesktop = !isMobile && !isTablet;
+  const isTouch   = useMedia("(pointer: coarse)");
+  const isShort   = useMedia("(max-height: 500px)");
+  const vv        = useKeyboardViewport();
+
+  const twoRowTitle = isMobile && !isShort;          // phone portrait: actions neeche wali row mein
+  const showPrimaryLabels = !isMobile || twoRowTitle; // Run / AI Review / Hint ke naam
+  const showSecondaryLabels = isDesktop;              // Export / Copy ke naam
+  const editorFont = isTouch ? 16 : 12.5;             // iOS 16px se chhote input par zoom karta hai
+
   const [activeMod, setActiveMod] = useState(initialMatchedMod);
   const [fileContents, setFileContents] = useState({
     ...FILE_TEMPLATES,
@@ -245,7 +353,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
   const [isSaving, setIsSaving] = useState(false);
   const [explorerW, setExplorerW] = useState(200);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isMobile, setIsMobile] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [execTime, setExecTime] = useState(0);
   const [error, setError] = useState(null);
   const [failCount, setFailCount] = useState(0);
@@ -320,33 +428,56 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     return () => clearTimeout(autoSaveTimer);
   }, [fileContents, activeFile]);
 
+  // ── Breakpoint badalne par layout defaults ──
   useEffect(() => {
-    const check = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-      if (mobile) { setSidebarOpen(false); setPanelH(170); } else { setSidebarOpen(true); }
-    };
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
+    if (isMobile) {
+      setSidebarOpen(false);
+      setPanelH(isShort ? 110 : 170);
+    } else if (isTablet) {
+      setSidebarOpen(true);
+      setExplorerW(180);
+      setPanelH(220);
+    } else {
+      setSidebarOpen(true);
+      setExplorerW(200);
+      setPanelH(260);
+    }
+  }, [isMobile, isTablet, isShort]);
 
+  // ── Escape: popup ya mobile drawer band ──
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      if (xpRewardData) setXpRewardData(null);
+      else if (isMobile && sidebarOpen) setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [xpRewardData, isMobile, sidebarOpen]);
+
+  // ── Resize handles: pointer events (mouse + touch + pen) ──
   useEffect(() => {
     const onMove = (e) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
       if (hDragActive.current && !isMobile) {
-        const rect = containerRef.current?.getBoundingClientRect();
-        if (rect) setExplorerW(Math.max(140, Math.min(300, e.clientX - rect.left)));
+        setExplorerW(Math.max(140, Math.min(isTablet ? 240 : 320, e.clientX - rect.left)));
       }
       if (vDragActive.current) {
-        const rect = containerRef.current?.getBoundingClientRect();
-        if (rect) setPanelH(Math.max(80, Math.min(isMobile ? 280 : 500, rect.bottom - e.clientY)));
+        const maxH = Math.max(100, rect.height * 0.6);
+        setPanelH(Math.max(80, Math.min(maxH, rect.bottom - e.clientY)));
       }
     };
     const onUp = () => { hDragActive.current = false; vDragActive.current = false; };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
-  }, [isMobile]);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [isMobile, isTablet]);
 
   const handleCodeChange = (newCode) => {
     setFileContents((prev) => ({ ...prev, [activeFile]: newCode }));
@@ -354,6 +485,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
+    e.target.value = ""; // same file dobara upload ho sake
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       alert("File is too large! Max 5MB allowed to prevent browser crashes.");
@@ -364,17 +496,16 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
       const fullContent = evt.target.result;
       const newFileName = file.name;
       setFileContents((prev) => ({ ...prev, [newFileName]: fullContent }));
-      setTreeData((prevTree) => {
-        const newTree = [...prevTree];
-        let dataFolder = newTree.find((n) => n.name === "uploaded_data");
-        if (!dataFolder) {
-          dataFolder = { name: "uploaded_data", type: "folder", open: true, children: [] };
-          newTree.push(dataFolder);
+      setTreeData((prev) => {
+        const idx = prev.findIndex((n) => n.name === "uploaded_data");
+        if (idx === -1) {
+          return [...prev, { name: "uploaded_data", type: "folder", open: true, children: [{ name: newFileName, type: "file" }] }];
         }
-        if (!dataFolder.children.find((f) => f.name === newFileName)) {
-          dataFolder.children.push({ name: newFileName, type: "file" });
-        }
-        return newTree;
+        const folder = prev[idx];
+        if (folder.children.some((f) => f.name === newFileName)) return prev;
+        const next = [...prev];
+        next[idx] = { ...folder, children: [...folder.children, { name: newFileName, type: "file" }] };
+        return next;
       });
       handleFileClick(newFileName);
     };
@@ -391,6 +522,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // ── RUN CODE + AUTO-GRADER + LIVE ADAPTIVE ELO ──
@@ -588,7 +720,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
   // ── Tab Management ──
   const handleFileClick = (name) => {
-    if (!openTabs.includes(name)) setOpenTabs([...openTabs, name]);
+    setOpenTabs((prev) => (prev.includes(name) ? prev : [...prev, name]));
     setActiveFile(name);
     setOutput(""); setAiNote(""); setError(null);
     if (isMobile) setSidebarOpen(false);
@@ -608,138 +740,220 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
       : currentCode;
 
   const lineCount = displayCode.split("\n").length;
-  const effectiveExplorerW = isMobile ? 0 : sidebarOpen ? explorerW : 0;
+  const dockedExplorerW = isMobile ? 0 : sidebarOpen ? explorerW : 0;
   const statusColor = error ? "#EF4444" : output ? "#34D399" : running ? "#F59E0B" : IDE.textDim;
   const statusText = error ? "Failed" : running ? "Grading…" : output ? "Passed" : "Ready";
-  const outlineBtn = { display: "flex", alignItems: "center", gap: 4, background: "transparent", border: `1px solid ${IDE.border}`, borderRadius: 6, padding: "4px 9px", cursor: "pointer", fontSize: 11, fontWeight: 500 };
+
+  const outlineBtn = {
+    display: "flex", alignItems: "center", justifyContent: "center", gap: 4, flexShrink: 0,
+    background: "transparent", border: `1px solid ${IDE.border}`, borderRadius: 6,
+    padding: isTouch ? "0 10px" : "4px 9px", minHeight: isTouch ? 34 : 0, minWidth: isTouch ? 34 : 0,
+    cursor: "pointer", fontSize: 11, fontWeight: 500,
+  };
+
+  const getTaskSummary = () => {
+    if (activeFile === "main.py" && activeMod) {
+      const taskLines = (activeMod.starterCode || "")
+        .split("\n")
+        .filter((l) => /^#\s*(\d+\.|Task:)/i.test(l.trim()))
+        .map((l) => l.replace(/^#\s*(Task:\s*)?/i, "").trim())
+        .filter(Boolean);
+      const extracted =
+        activeMod.description ||
+        activeMod.objective ||
+        (taskLines.length > 0 ? taskLines.join(" · ") : FILE_TASK_SUMMARIES["main.py"]);
+      return `${activeMod.title} (Elo ${activeMod.task_elo}): ${extracted}`;
+    }
+    return FILE_TASK_SUMMARIES[activeFile] || `Write, test, and validate your Python solution in ${activeFile}.`;
+  };
+
+  const panelTabs = [
+    { id: "terminal", label: "Output & Grader", short: "Output", Ic: TerminalIcon },
+    { id: "ai", label: "AI Review", short: "AI", Ic: BrainIcon },
+    { id: "plots", label: "Plots 📊", short: "Plots", Ic: ChartIcon },
+    { id: "tutor", label: "Voice Tutor 🎙️", short: "Tutor", Ic: MicIcon },
+  ];
+
+  const handleSize = isTouch ? 10 : 4;
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 500, background: IDE.bg, display: "flex", flexDirection: "column", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", color: IDE.text, userSelect: "none" }}>
+    <div
+      className="aiw-root"
+      style={{
+        position: "fixed", left: 0, right: 0, zIndex: 500,
+        top: vv.h ? vv.top : undefined,
+        height: vv.h ? vv.h : undefined,
+        background: IDE.bg, display: "flex", flexDirection: "column",
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", color: IDE.text, userSelect: "none",
+      }}
+    >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
+        .aiw-root, .aiw-root * { box-sizing: border-box; }
+        .aiw-root {
+          top: 0;
+          height: 100vh;
+          height: 100dvh;
+          padding-top: env(safe-area-inset-top, 0px);
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          padding-left: env(safe-area-inset-left, 0px);
+          padding-right: env(safe-area-inset-right, 0px);
+          overscroll-behavior: contain;
+          -webkit-text-size-adjust: 100%;
+        }
         .ide-btn { transition: opacity 0.12s, background 0.12s !important; }
         .ide-btn:hover { opacity: 0.78 !important; }
-        ::-webkit-scrollbar { width: 4px; height: 4px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #252830; border-radius: 99px; }
-        textarea { user-select: text !important; }
-        @media (max-width: 480px) { .tb-label { display: none !important; } .tb-btn-pad { padding: 4px 8px !important; } }
+        .aiw-scrollx { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        .aiw-scrollx::-webkit-scrollbar { display: none; }
+        .aiw-selectable { user-select: text; -webkit-user-select: text; }
+        .aiw-root ::-webkit-scrollbar { width: 4px; height: 4px; }
+        .aiw-root ::-webkit-scrollbar-track { background: transparent; }
+        .aiw-root ::-webkit-scrollbar-thumb { background: #252830; border-radius: 99px; }
+        .aiw-root textarea { user-select: text !important; -webkit-user-select: text !important; }
+        .aiw-root input, .aiw-root textarea, .aiw-root select { font-size: max(16px, 1em); }
+        .aiw-root textarea { font-size: inherit; }
+        @media (max-height: 500px) { .aiw-summary { display: none !important; } }
       `}</style>
 
       {/* ═══ TITLEBAR ═══ */}
-      <div style={{ position: "relative", height: isMobile ? 44 : 42, background: IDE.titlebar, borderBottom: `1px solid ${IDE.border}`, display: "flex", alignItems: "center", padding: "0 10px 0 12px", gap: 8, flexShrink: 0, minWidth: 0 }}>
-        {isMobile ? (
-          <button onClick={() => setSidebarOpen((p) => !p)} style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: IDE.textDim, display: "flex" }}><MenuIcon size={16} color={IDE.textDim} /></button>
-        ) : (
+      <div
+        style={{
+          background: IDE.titlebar, borderBottom: `1px solid ${IDE.border}`,
+          display: "flex", alignItems: "center", flexWrap: twoRowTitle ? "wrap" : "nowrap",
+          padding: "4px 10px 4px 12px", gap: 8, flexShrink: 0, minWidth: 0,
+          minHeight: isTouch ? 46 : 42, rowGap: 4,
+        }}
+      >
+        {isDesktop && !isTouch && (
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-            <button onClick={onClose} style={{ width: 12, height: 12, borderRadius: "50%", background: "#FF5F57", border: "none", cursor: "pointer", padding: 0 }} />
+            <button onClick={onClose} aria-label="Close workspace" style={{ width: 12, height: 12, borderRadius: "50%", background: "#FF5F57", border: "none", cursor: "pointer", padding: 0 }} />
             <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#FEBC2E" }} />
             <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#28C840" }} />
           </div>
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, overflow: "hidden" }}>
+        <button
+          onClick={() => setSidebarOpen((p) => !p)}
+          aria-label="Toggle file explorer"
+          aria-expanded={sidebarOpen}
+          style={{ ...outlineBtn, border: "none", padding: isTouch ? "0 6px" : 4, color: IDE.textDim }}
+        >
+          <MenuIcon size={16} color={IDE.textDim} />
+        </button>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "1 1 0", minWidth: 0, overflow: "hidden" }}>
           <SparkIcon size={12} color="#4F8EF7" />
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: IDE.text, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: IDE.text, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
             {activeMod ? `${activeMod.title} (Elo ${activeMod.task_elo})` : "EduAIQuest — Python Sandbox"}
           </span>
         </div>
 
         {/* Live Elo Badge */}
-        {!isMobile && (
-          <div style={{ marginLeft: 8, background: "rgba(52,211,153,0.1)", border: "1px solid rgba(52,211,153,0.28)", borderRadius: 99, padding: "2px 10px", fontSize: 10.5, fontWeight: 600, color: "#34D399", whiteSpace: "nowrap" }}>
+        {isDesktop && (
+          <div style={{ background: "rgba(52,211,153,0.1)", border: "1px solid rgba(52,211,153,0.28)", borderRadius: 99, padding: "2px 10px", fontSize: 10.5, fontWeight: 600, color: "#34D399", whiteSpace: "nowrap", flexShrink: 0 }}>
             ⚡ Elo {liveElo} · {liveTier}
           </div>
         )}
 
-        {!isMobile && (isSaving || saved) && (
-          <span style={{ fontSize: 10, color: isSaving ? "#F59E0B" : "#34D399", fontWeight: 500, marginLeft: 6 }}>
+        {isDesktop && (isSaving || saved) && (
+          <span style={{ fontSize: 10, color: isSaving ? "#F59E0B" : "#34D399", fontWeight: 500, flexShrink: 0 }}>
             {isSaving ? "Saving..." : "Saved"}
           </span>
         )}
 
         {/* Actions */}
-        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+        <div
+          className="aiw-scrollx"
+          style={{
+            display: "flex", alignItems: "center", gap: 5, flexShrink: twoRowTitle ? 1 : 0, minWidth: 0,
+            ...(twoRowTitle ? { order: 5, flex: "1 1 100%", overflowX: "auto", paddingBottom: 2 } : {}),
+          }}
+        >
           {activeMod?.hint && (
             <button
               onClick={() => { setUsedHint(true); setShowHintBanner((p) => !p); }}
-              className="ide-btn tb-btn-pad"
+              className="ide-btn"
+              aria-label="Show hint"
               style={{ ...outlineBtn, color: "#F59E0B", borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}
             >
-              <BulbIcon size={11} color="#F59E0B" />
-              <span className="tb-label">Hint</span>
+              <BulbIcon size={12} color="#F59E0B" />
+              {showPrimaryLabels && <span>Hint</span>}
             </button>
           )}
 
-          <button onClick={handleDownload} className="ide-btn tb-btn-pad" style={{ ...outlineBtn, color: IDE.textDim }}>
-            <DownloadIcon size={11} color={IDE.textDim} />
-            <span className="tb-label">Export</span>
+          <button onClick={handleDownload} className="ide-btn" aria-label="Export file" style={{ ...outlineBtn, color: IDE.textDim }}>
+            <DownloadIcon size={12} color={IDE.textDim} />
+            {showSecondaryLabels && <span>Export</span>}
           </button>
 
-          <button onClick={() => { navigator.clipboard?.writeText(displayCode); setCopied(true); setTimeout(() => setCopied(false), 2200); }} className="ide-btn tb-btn-pad" style={{ ...outlineBtn, color: copied ? "#34D399" : IDE.textDim }}>
-            {copied ? <CheckIcon size={11} color="#34D399" /> : <CopyIcon size={11} color={IDE.textDim} />}
-            <span className="tb-label">{copied ? "Copied!" : "Copy"}</span>
+          <button onClick={() => { navigator.clipboard?.writeText(displayCode); setCopied(true); setTimeout(() => setCopied(false), 2200); }} className="ide-btn" aria-label="Copy code" style={{ ...outlineBtn, color: copied ? "#34D399" : IDE.textDim }}>
+            {copied ? <CheckIcon size={12} color="#34D399" /> : <CopyIcon size={12} color={IDE.textDim} />}
+            {showSecondaryLabels && <span>{copied ? "Copied!" : "Copy"}</span>}
           </button>
 
-          <div style={{ width: 1, height: 16, background: IDE.border }} />
+          <div style={{ width: 1, height: 16, background: IDE.border, flexShrink: 0 }} />
 
-          <button onClick={handleAIReview} disabled={aiLoad} className="ide-btn tb-btn-pad" style={{ display: "flex", alignItems: "center", gap: 5, background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.25)", borderRadius: 6, padding: "4px 11px", cursor: aiLoad ? "default" : "pointer", color: "#A78BFA", fontSize: 11.5, fontWeight: 600, opacity: aiLoad ? 0.6 : 1, whiteSpace: "nowrap" }}>
+          <button onClick={handleAIReview} disabled={aiLoad} className="ide-btn" aria-label="AI review" style={{ ...outlineBtn, gap: 5, background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.25)", padding: isTouch ? "0 12px" : "4px 11px", cursor: aiLoad ? "default" : "pointer", color: "#A78BFA", fontSize: 11.5, fontWeight: 600, opacity: aiLoad ? 0.6 : 1, whiteSpace: "nowrap" }}>
             <BrainIcon size={12} color="#A78BFA" />
-            <span className="tb-label">{aiLoad ? "Analyzing…" : "AI Review"}</span>
+            {showPrimaryLabels && <span>{aiLoad ? "Analyzing…" : "AI Review"}</span>}
           </button>
 
-          <button onClick={handleRun} disabled={running} style={{ display: "flex", alignItems: "center", gap: 5, background: running ? "rgba(52,211,153,0.12)" : "#34D399", border: `1px solid ${running ? "rgba(52,211,153,0.3)" : "transparent"}`, borderRadius: 6, padding: "5px 13px", cursor: running ? "default" : "pointer", color: running ? "#34D399" : "#000", fontSize: 11.5, fontWeight: 700, transition: "all 0.15s", whiteSpace: "nowrap" }}>
-            {running ? <SpinIcon Icon={ActivityIcon} size={11} color="#34D399" /> : <PlayIcon size={11} color="#000" />}
-            <span className="tb-label">{running ? "Grading…" : activeMod ? "Run & Grade" : "Run Code"}</span>
-          </button>
-
-          <div style={{ width: 1, height: 16, background: IDE.border }} />
-
-          <button onClick={onClose} style={{ background: "transparent", border: `1px solid ${IDE.border}`, borderRadius: 6, width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "background 0.12s", flexShrink: 0 }} onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(248,113,113,0.15)")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
-            <XIcon size={12} color={IDE.textDim} />
+          <button onClick={handleRun} disabled={running} aria-label="Run code" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flexShrink: 0, minHeight: isTouch ? 34 : 0, background: running ? "rgba(52,211,153,0.12)" : "#34D399", border: `1px solid ${running ? "rgba(52,211,153,0.3)" : "transparent"}`, borderRadius: 6, padding: isTouch ? "0 14px" : "5px 13px", cursor: running ? "default" : "pointer", color: running ? "#34D399" : "#000", fontSize: 11.5, fontWeight: 700, transition: "all 0.15s", whiteSpace: "nowrap" }}>
+            {running ? <SpinIcon Icon={ActivityIcon} size={12} color="#34D399" /> : <PlayIcon size={12} color="#000" />}
+            {showPrimaryLabels && <span>{running ? "Grading…" : activeMod ? "Run & Grade" : "Run Code"}</span>}
           </button>
         </div>
+
+        <button
+          onClick={onClose}
+          aria-label="Close workspace"
+          style={{ ...outlineBtn, width: isTouch ? 36 : 26, height: isTouch ? 36 : 26, padding: 0, ...(twoRowTitle ? { order: 4 } : {}) }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(248,113,113,0.15)")}
+          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+        >
+          <XIcon size={13} color={IDE.textDim} />
+        </button>
       </div>
 
       {/* ═══ HINT BANNER ═══ */}
       {showHintBanner && activeMod?.hint && (
-        <div style={{ background: "rgba(245,158,11,0.1)", borderBottom: "1px solid rgba(245,158,11,0.3)", padding: "7px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, color: "#FCD34D" }}>
+        <div className="aiw-selectable" style={{ background: "rgba(245,158,11,0.1)", borderBottom: "1px solid rgba(245,158,11,0.3)", padding: "7px 14px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, fontSize: isMobile ? 12.5 : 12, color: "#FCD34D", lineHeight: 1.5, flexShrink: 0, maxHeight: "30%", overflowY: "auto" }}>
           <span>💡 <strong>Hint:</strong> {activeMod.hint}</span>
-          <button onClick={() => setShowHintBanner(false)} style={{ background: "none", border: "none", color: "#FCD34D", cursor: "pointer" }}><XIcon size={12} color="#FCD34D" /></button>
+          <button onClick={() => setShowHintBanner(false)} aria-label="Close hint" style={{ background: "none", border: "none", color: "#FCD34D", cursor: "pointer", padding: isTouch ? 6 : 0, flexShrink: 0 }}><XIcon size={12} color="#FCD34D" /></button>
         </div>
       )}
 
       {/* ═══ TAB BAR ═══ */}
-      <div style={{ height: 34, background: IDE.tabBar, borderBottom: `1px solid ${IDE.border}`, display: "flex", alignItems: "flex-end", paddingLeft: sidebarOpen && !isMobile ? effectiveExplorerW + 3 : 0, flexShrink: 0, overflowX: "auto", overflowY: "hidden" }}>
+      <div className="aiw-scrollx" style={{ height: isTouch ? 40 : 34, background: IDE.tabBar, borderBottom: `1px solid ${IDE.border}`, display: "flex", alignItems: "flex-end", paddingLeft: !isMobile && sidebarOpen ? dockedExplorerW + 3 : 0, flexShrink: 0, overflowX: "auto", overflowY: "hidden" }}>
         {openTabs.map((tab) => {
           const isActive = tab === activeFile;
           return (
-            <div key={tab} onClick={() => handleFileClick(tab)} style={{ height: 34, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", background: isActive ? IDE.tabActive : "transparent", borderTop: isActive ? "1.5px solid #4F8EF7" : "1.5px solid transparent", borderRight: `1px solid ${IDE.border}`, flexShrink: 0, cursor: "pointer" }}>
+            <div key={tab} onClick={() => handleFileClick(tab)} style={{ height: isTouch ? 40 : 34, display: "flex", alignItems: "center", gap: 8, padding: "0 10px 0 12px", background: isActive ? IDE.tabActive : "transparent", borderTop: isActive ? "1.5px solid #4F8EF7" : "1.5px solid transparent", borderRight: `1px solid ${IDE.border}`, flexShrink: 0, cursor: "pointer" }}>
               {tab.endsWith(".csv") ? <DatabaseIcon size={11} color={isActive ? "#10B981" : IDE.textDim} /> : <FileIcon size={11} color={isActive ? "#4F8EF7" : IDE.textDim} />}
-              <span style={{ fontSize: 11.5, color: isActive ? IDE.text : IDE.textDim, whiteSpace: "nowrap" }}>{tab}</span>
-              <button onClick={(e) => closeTab(e, tab)} style={{ background: "transparent", border: "none", padding: 2, cursor: "pointer", color: IDE.textDim, display: "flex" }} title="Close Tab"><XIcon size={10} color={IDE.textDim} /></button>
+              <span style={{ fontSize: isTouch ? 12.5 : 11.5, color: isActive ? IDE.text : IDE.textDim, whiteSpace: "nowrap" }}>{tab}</span>
+              <button onClick={(e) => closeTab(e, tab)} style={{ background: "transparent", border: "none", padding: isTouch ? 8 : 2, margin: isTouch ? -4 : 0, cursor: "pointer", color: IDE.textDim, display: "flex" }} title="Close Tab" aria-label={`Close ${tab}`}><XIcon size={10} color={IDE.textDim} /></button>
             </div>
           );
         })}
       </div>
 
       {/* ═══ BODY ═══ */}
-      <div ref={containerRef} style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
+      <div ref={containerRef} style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative", minHeight: 0 }}>
         {isMobile && sidebarOpen && <div onClick={() => setSidebarOpen(false)} style={{ position: "absolute", inset: 0, zIndex: 10, background: "rgba(0,0,0,0.55)" }} />}
 
         {/* File Explorer */}
         {sidebarOpen && (
-          <div style={{ width: isMobile ? 200 : effectiveExplorerW, background: IDE.sidebar, borderRight: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", flexShrink: 0, overflow: "hidden", ...(isMobile ? { position: "absolute", top: 0, left: 0, bottom: 0, zIndex: 11 } : {}) }}>
-            <div style={{ padding: "9px 12px 6px", fontSize: 9.5, fontWeight: 700, color: IDE.textDim, textTransform: "uppercase", letterSpacing: "0.1em", borderBottom: `1px solid ${IDE.border}`, flexShrink: 0, userSelect: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ width: isMobile ? "min(260px, 82%)" : dockedExplorerW, background: IDE.sidebar, borderRight: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", flexShrink: 0, overflow: "hidden", ...(isMobile ? { position: "absolute", top: 0, left: 0, bottom: 0, zIndex: 11, boxShadow: "6px 0 24px rgba(0,0,0,0.5)" } : {}) }}>
+            <div style={{ padding: isTouch ? "10px 12px" : "9px 12px 6px", fontSize: 9.5, fontWeight: 700, color: IDE.textDim, textTransform: "uppercase", letterSpacing: "0.1em", borderBottom: `1px solid ${IDE.border}`, flexShrink: 0, userSelect: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span>Workspace</span>
-              <div style={{ display: "flex", gap: "8px" }}>
-                {isMobile && <button onClick={() => setSidebarOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", padding: 2, color: IDE.textDim, display: "flex" }}><XIcon size={12} color={IDE.textDim} /></button>}
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".csv,.txt,.json,.py" style={{ display: "none" }} />
-                <button onClick={() => fileInputRef.current.click()} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: 2 }} title="Upload Dataset"><UploadIcon size={12} color="#10B981" /></button>
+                <button onClick={() => fileInputRef.current.click()} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: isTouch ? 6 : 2 }} title="Upload Dataset" aria-label="Upload dataset"><UploadIcon size={13} color="#10B981" /></button>
+                {isMobile && <button onClick={() => setSidebarOpen(false)} aria-label="Close explorer" style={{ background: "none", border: "none", cursor: "pointer", padding: 6, color: IDE.textDim, display: "flex" }}><XIcon size={13} color={IDE.textDim} /></button>}
               </div>
             </div>
-            <div style={{ flex: 1, overflowY: "auto", paddingTop: 4 }}>
-              {treeData.map((n) => <TreeNode key={n.name} node={n} activeFile={activeFile} onFileClick={handleFileClick} />)}
+            <div style={{ flex: 1, overflowY: "auto", paddingTop: 4, WebkitOverflowScrolling: "touch" }}>
+              {treeData.map((n) => <TreeNode key={n.name} node={n} activeFile={activeFile} onFileClick={handleFileClick} touch={isTouch} />)}
             </div>
             <div style={{ padding: "6px 10px", borderTop: `1px solid ${IDE.border}`, flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -750,87 +964,83 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
           </div>
         )}
 
-        {!isMobile && sidebarOpen && <div onMouseDown={() => { hDragActive.current = true; }} style={{ width: 3, flexShrink: 0, cursor: "col-resize", background: "transparent", transition: "background 0.15s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")} />}
+        {/* Horizontal resize handle */}
+        {!isMobile && sidebarOpen && (
+          <div
+            onPointerDown={(e) => { e.preventDefault(); hDragActive.current = true; }}
+            style={{ width: isTouch ? 10 : 3, flexShrink: 0, cursor: "col-resize", background: "transparent", transition: "background 0.15s", touchAction: "none" }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          />
+        )}
 
         {/* Editor + Task Summary + Bottom Panel */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
-          <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+          <div style={{ flex: 1, display: "flex", overflow: "hidden", minHeight: isShort ? 60 : 100 }}>
             {activeFile ? (
-              <CodeEditor code={displayCode} onChange={handleCodeChange} onCursorLine={setCursorLine} />
+              <CodeEditor code={displayCode} onChange={handleCodeChange} onCursorLine={setCursorLine} fontSize={editorFont} touch={isTouch} />
             ) : (
-              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: IDE.textDim, fontSize: 13, background: IDE.editor }}>Select or Upload a file to view code.</div>
+              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: IDE.textDim, fontSize: 13, background: IDE.editor, padding: 16, textAlign: "center" }}>Select or Upload a file to view code.</div>
             )}
           </div>
 
           {activeFile && (
-            <div style={{
-              padding: "7px 14px",
-              background: "#131620",
-              borderTop: `1px solid ${IDE.border}`,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              flexShrink: 0,
-              fontSize: 11.5,
-              color: "#CBD5E1",
-              lineHeight: 1.45,
-            }}>
-              <span style={{
-                background: "rgba(79,142,247,0.16)",
-                color: "#60A5FA",
-                fontWeight: 700,
-                fontSize: 10,
-                padding: "2px 7px",
-                borderRadius: 4,
-                textTransform: "uppercase",
-                letterSpacing: "0.04em",
-                whiteSpace: "nowrap",
-              }}>
-                Task Summary
+            <div
+              className="aiw-summary"
+              onClick={() => isMobile && setSummaryOpen((p) => !p)}
+              style={{
+                padding: "7px 14px", background: "#131620", borderTop: `1px solid ${IDE.border}`,
+                display: "flex", alignItems: "flex-start", gap: 8, flexShrink: 0,
+                fontSize: isMobile ? 12 : 11.5, color: "#CBD5E1", lineHeight: 1.45,
+                cursor: isMobile ? "pointer" : "default", maxHeight: "28%", overflowY: "auto",
+              }}
+            >
+              <span style={{ background: "rgba(79,142,247,0.16)", color: "#60A5FA", fontWeight: 700, fontSize: 10, padding: "2px 7px", borderRadius: 4, textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap", flexShrink: 0, marginTop: 1 }}>
+                {isMobile ? "Task" : "Task Summary"}
               </span>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {activeFile === "main.py" && activeMod
-                  ? (() => {
-                      const taskLines = (activeMod.starterCode || "")
-                        .split("\n")
-                        .filter((l) => /^#\s*(\d+\.|Task:)/i.test(l.trim()))
-                        .map((l) => l.replace(/^#\s*(Task:\s*)?/i, "").trim())
-                        .filter(Boolean);
-                      const extracted =
-                        activeMod.description ||
-                        activeMod.objective ||
-                        (taskLines.length > 0 ? taskLines.join(" · ") : FILE_TASK_SUMMARIES["main.py"]);
-                      return `${activeMod.title} (Elo ${activeMod.task_elo}): ${extracted}`;
-                    })()
-                  : FILE_TASK_SUMMARIES[activeFile] || `Write, test, and validate your Python solution in ${activeFile}.`}
+              <span
+                className="aiw-selectable"
+                style={{
+                  minWidth: 0, flex: 1,
+                  ...(summaryOpen || !isMobile
+                    ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isMobile ? "normal" : "nowrap" }
+                    : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }),
+                }}
+              >
+                {getTaskSummary()}
               </span>
             </div>
           )}
 
-          {panelOpen && <div onMouseDown={() => { vDragActive.current = true; }} style={{ height: 4, flexShrink: 0, cursor: "row-resize", background: "transparent", transition: "background 0.15s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")} />}
+          {/* Vertical resize handle */}
+          {panelOpen && (
+            <div
+              onPointerDown={(e) => { e.preventDefault(); vDragActive.current = true; }}
+              style={{ height: handleSize, flexShrink: 0, cursor: "row-resize", background: "transparent", transition: "background 0.15s", touchAction: "none" }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+            />
+          )}
 
           {panelOpen && (
-            <div style={{ height: panelH, background: IDE.panel, borderTop: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", overflow: "hidden", flexShrink: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", height: 32, borderBottom: `1px solid ${IDE.border}`, flexShrink: 0 }}>
-                {[
-                  { id: "terminal", label: "Output & Grader", Ic: TerminalIcon },
-                  { id: "ai", label: "AI Review", Ic: BrainIcon },
-                  { id: "plots", label: "Plots 📊", Ic: ChartIcon },
-                  { id: "tutor", label: "Voice Tutor 🎙️", Ic: MicIcon },
-                ].map(({ id, label, Ic }) => {
-                  const isActive = panelTab === id;
-                  return (
-                    <button key={id} onClick={() => setPanelTab(id)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "0 14px", height: "100%", background: "none", border: "none", borderBottom: `2px solid ${isActive ? "#4F8EF7" : "transparent"}`, cursor: "pointer", fontFamily: "inherit", fontSize: 11, fontWeight: isActive ? 600 : 400, color: isActive ? IDE.text : IDE.textDim, transition: "all 0.12s", whiteSpace: "nowrap" }}>
-                      <Ic size={11} color={id === "ai" && isActive ? "#A78BFA" : id === "plots" && isActive ? "#34D399" : undefined} />
-                      {label}
-                      {id === "plots" && plots.length > 0 && <PulseDot color="#34D399" />}
-                    </button>
-                  );
-                })}
-                <button onClick={() => setPanelOpen(false)} style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", padding: "0 10px", color: IDE.textDim, display: "flex", alignItems: "center" }}><XIcon size={12} color={IDE.textDim} /></button>
+            <div style={{ height: panelH, maxHeight: "60%", minHeight: 0, background: IDE.panel, borderTop: `1px solid ${IDE.border}`, display: "flex", flexDirection: "column", overflow: "hidden", flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", height: isTouch ? 38 : 32, borderBottom: `1px solid ${IDE.border}`, flexShrink: 0 }}>
+                <div className="aiw-scrollx" style={{ display: "flex", flex: 1, minWidth: 0, height: "100%", overflowX: "auto" }}>
+                  {panelTabs.map(({ id, label, short, Ic }) => {
+                    const isActive = panelTab === id;
+                    return (
+                      <button key={id} onClick={() => setPanelTab(id)} style={{ display: "flex", alignItems: "center", gap: 5, padding: isMobile ? "0 11px" : "0 14px", height: "100%", flexShrink: 0, background: "none", border: "none", borderBottom: `2px solid ${isActive ? "#4F8EF7" : "transparent"}`, cursor: "pointer", fontFamily: "inherit", fontSize: isTouch ? 12 : 11, fontWeight: isActive ? 600 : 400, color: isActive ? IDE.text : IDE.textDim, transition: "all 0.12s", whiteSpace: "nowrap" }}>
+                        <Ic size={11} color={id === "ai" && isActive ? "#A78BFA" : id === "plots" && isActive ? "#34D399" : undefined} />
+                        {isMobile ? short : label}
+                        {id === "plots" && plots.length > 0 && <PulseDot color="#34D399" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button onClick={() => setPanelOpen(false)} aria-label="Close panel" style={{ background: IDE.panel, border: "none", cursor: "pointer", padding: isTouch ? "0 14px" : "0 10px", height: "100%", color: IDE.textDim, display: "flex", alignItems: "center", flexShrink: 0 }}><XIcon size={12} color={IDE.textDim} /></button>
               </div>
 
-              <div style={{ flex: 1, overflow: "auto", padding: "10px 16px" }}>
+              <div style={{ flex: 1, overflow: "auto", padding: isMobile ? "10px 12px" : "10px 16px", WebkitOverflowScrolling: "touch", minHeight: 0 }}>
                 {/* Adaptive Elo Feedback & Next/Remedial Lab Switcher */}
                 {eloBanner && (
                   <div style={{
@@ -839,7 +1049,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
                     background: eloBanner.passed ? "rgba(52,211,153,0.12)" : "rgba(245,158,11,0.12)",
                     borderLeft: `3px solid ${eloBanner.passed ? "#34D399" : "#F59E0B"}`,
                   }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: eloBanner.passed ? "#34D399" : "#FBBF24" }}>
+                    <span className="aiw-selectable" style={{ fontSize: 12, fontWeight: 600, color: eloBanner.passed ? "#34D399" : "#FBBF24", minWidth: 0 }}>
                       {eloBanner.passed ? "✅ " : "📉 "}{eloBanner.text}
                     </span>
                     {recommendedMod && (
@@ -848,7 +1058,8 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
                         style={{
                           background: eloBanner.passed ? "#34D399" : "#F59E0B",
                           color: "#000", border: "none", borderRadius: 5,
-                          padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                          padding: isTouch ? "8px 12px" : "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                          whiteSpace: "normal", textAlign: "left", maxWidth: "100%",
                         }}
                       >
                         {eloBanner.passed ? "Next Lab → " : "Try Easier Lab → "}
@@ -861,13 +1072,13 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
                 {error && (
                   <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 12, padding: "8px 10px", background: "rgba(248,113,113,0.15)", borderRadius: 6, borderLeft: "3px solid #EF4444" }}>
                     <AlertIcon size={14} color="#EF4444" />
-                    <pre style={{ margin: 0, fontSize: 11.5, color: "#FCA5A5", fontFamily: MONO, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{error}</pre>
+                    <pre className="aiw-selectable" style={{ margin: 0, fontSize: 11.5, color: "#FCA5A5", fontFamily: MONO, whiteSpace: "pre-wrap", wordBreak: "break-word", minWidth: 0 }}>{error}</pre>
                   </div>
                 )}
 
                 {panelTab === "terminal" && (
                   <>
-                    <pre style={{ margin: 0, fontFamily: MONO, fontSize: isMobile ? 11 : 12, lineHeight: 1.75, color: output ? "#34D399" : IDE.textDim, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                    <pre className="aiw-selectable" style={{ margin: 0, fontFamily: MONO, fontSize: isMobile ? 11.5 : 12, lineHeight: 1.75, color: output ? "#34D399" : IDE.textDim, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                       {output || (running ? "$ Executing & grading in isolated Docker sandbox…" : "$ Ready — press Run & Grade to test your solution.")}
                     </pre>
                     {execTime > 0 && <div style={{ marginTop: 8, fontSize: 10, color: IDE.textDim }}>⚡ Docker Sandbox execution: {execTime}ms</div>}
@@ -877,31 +1088,31 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
                 {panelTab === "ai" && (aiLoad ? (
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}><SpinIcon Icon={ActivityIcon} size={13} color="#A78BFA" /><span style={{ fontSize: 12, color: IDE.textDim }}>Reviewing your code…</span></div>
                 ) : aiNote ? (
-                  <FadeIn><div style={{ fontSize: isMobile ? 12.5 : 13.5, color: "#CDD6F4", lineHeight: 1.85, whiteSpace: "pre-wrap", fontFamily: "'Inter', sans-serif" }}>{aiNote}</div></FadeIn>
+                  <FadeIn><div className="aiw-selectable" style={{ fontSize: isMobile ? 13 : 13.5, color: "#CDD6F4", lineHeight: 1.85, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "'Inter', sans-serif" }}>{aiNote}</div></FadeIn>
                 ) : (
-                  <span style={{ fontSize: 12, color: IDE.textDim }}>Click "AI Review" to get mentor feedback on your Python code.</span>
+                  <span style={{ fontSize: 12, color: IDE.textDim }}>Tap "AI Review" to get mentor feedback on your Python code.</span>
                 ))}
 
                 {panelTab === "plots" && (plots.length > 0 ? (
-                  <div style={{ display: "flex", gap: "15px", flexWrap: "wrap", justifyContent: "center" }}>
+                  <div style={{ display: "flex", gap: 15, flexWrap: "wrap", justifyContent: "center" }}>
                     {plots.map((imgBase64, index) => (
-                      <img key={index} src={`data:image/png;base64,${imgBase64}`} alt={`Plot ${index + 1}`} style={{ maxWidth: "100%", maxHeight: "250px", border: "1px solid #1E2028", borderRadius: "8px", padding: "4px", background: "white" }} />
+                      <img key={index} src={`data:image/png;base64,${imgBase64}`} alt={`Plot ${index + 1}`} style={{ maxWidth: "100%", height: "auto", maxHeight: "min(250px, 60dvh)", objectFit: "contain", border: "1px solid #1E2028", borderRadius: 8, padding: 4, background: "white" }} />
                     ))}
                   </div>
                 ) : (
-                  <div style={{ color: IDE.textDim, fontSize: 12, textAlign: "center", marginTop: "20px" }}>No plots generated yet.</div>
+                  <div style={{ color: IDE.textDim, fontSize: 12, textAlign: "center", marginTop: 20 }}>No plots generated yet.</div>
                 ))}
 
                 {panelTab === "tutor" && (
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", gap: 16, padding: "20px 0" }}>
-                    <button onClick={isRecording ? stopRecording : startRecording} disabled={isProcessing} style={{ width: 64, height: 64, borderRadius: "50%", border: "none", background: isRecording ? "rgba(239, 68, 68, 0.2)" : "rgba(79, 142, 247, 0.15)", color: isRecording ? "#EF4444" : "#4F8EF7", cursor: isProcessing ? "wait" : "pointer", boxShadow: isRecording ? "0 0 20px rgba(239,68,68,0.4)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", opacity: isProcessing ? 0.5 : 1 }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "100%", gap: 14, padding: "12px 0" }}>
+                    <button onClick={isRecording ? stopRecording : startRecording} disabled={isProcessing} aria-label={isRecording ? "Stop recording" : "Start recording"} style={{ width: 64, height: 64, flexShrink: 0, borderRadius: "50%", border: "none", background: isRecording ? "rgba(239, 68, 68, 0.2)" : "rgba(79, 142, 247, 0.15)", color: isRecording ? "#EF4444" : "#4F8EF7", cursor: isProcessing ? "wait" : "pointer", boxShadow: isRecording ? "0 0 20px rgba(239,68,68,0.4)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", opacity: isProcessing ? 0.5 : 1 }}>
                       {isProcessing ? <SpinIcon Icon={ActivityIcon} size={28} color="#4F8EF7" /> : <MicIcon size={28} color="currentColor" />}
                     </button>
-                    <div style={{ color: IDE.textDim, fontSize: 13, fontWeight: 500 }}>
-                      {isProcessing ? "Analyzing your question..." : isRecording ? "Listening... Click again to stop." : "Click the mic to ask a question about your code."}
+                    <div style={{ color: IDE.textDim, fontSize: 13, fontWeight: 500, textAlign: "center" }}>
+                      {isProcessing ? "Analyzing your question..." : isRecording ? "Listening... Tap again to stop." : "Tap the mic to ask a question about your code."}
                     </div>
                     {tutorMsg && (
-                      <div style={{ padding: "12px 16px", background: "rgba(167, 139, 250, 0.1)", borderLeft: "3px solid #A78BFA", borderRadius: 4, width: "100%", maxWidth: 600, color: "#CDD6F4", fontSize: 13, lineHeight: 1.6 }}>
+                      <div className="aiw-selectable" style={{ padding: "12px 16px", background: "rgba(167, 139, 250, 0.1)", borderLeft: "3px solid #A78BFA", borderRadius: 4, width: "100%", maxWidth: 600, color: "#CDD6F4", fontSize: 13, lineHeight: 1.6, wordBreak: "break-word" }}>
                         <strong>🤖 AI Tutor:</strong> {tutorMsg}
                       </div>
                     )}
@@ -915,63 +1126,72 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
       {/* ═══ LIVE ELO + XP COMPLETION POPUP ═══ */}
       {xpRewardData && (
-        <div style={{
-          position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)",
-          background: "rgba(10, 11, 14, 0.96)", border: "1px solid #34D399",
-          boxShadow: "0 0 25px rgba(52, 211, 153, 0.22)", borderRadius: 12, padding: "24px 32px",
-          zIndex: 1000, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, backdropFilter: "blur(8px)",
-        }}>
-          <div style={{ background: "rgba(52,211,153,0.15)", borderRadius: "50%", padding: 12 }}>
-            <CheckIcon size={30} color="#34D399" />
+        <div
+          onClick={() => setXpRewardData(null)}
+          style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,0.35)" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "min(92vw, 420px)", maxHeight: "90dvh", overflowY: "auto",
+              background: "rgba(10, 11, 14, 0.97)", border: "1px solid #34D399",
+              boxShadow: "0 0 25px rgba(52, 211, 153, 0.22)", borderRadius: 12,
+              padding: isMobile ? "18px 16px" : "24px 32px",
+              display: "flex", flexDirection: "column", alignItems: "center", gap: 10, backdropFilter: "blur(8px)", position: "relative",
+            }}
+          >
+            <button onClick={() => setXpRewardData(null)} aria-label="Dismiss" style={{ position: "absolute", top: 8, right: 8, background: "none", border: "none", padding: 8, cursor: "pointer", display: "flex" }}><XIcon size={14} color={IDE.textDim} /></button>
+            <div style={{ background: "rgba(52,211,153,0.15)", borderRadius: "50%", padding: 12 }}>
+              <CheckIcon size={30} color="#34D399" />
+            </div>
+            <h2 style={{ margin: 0, color: "#CDD6F4", fontSize: isMobile ? 18 : 20, fontWeight: 700, textTransform: "uppercase" }}>Lab Passed!</h2>
+            <p style={{ margin: 0, color: "#34D399", fontSize: isMobile ? 15 : 16, fontWeight: 600, textAlign: "center" }}>
+              +{xpRewardData.xpEarned} XP · Elo {xpRewardData.eloChange >= 0 ? "+" : ""}{xpRewardData.eloChange}
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 12, marginTop: 6, padding: "10px 16px", background: "#0F1115", borderRadius: 8, border: "1px solid #1E2028", width: "100%" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Elo Rating</span>
+                <span style={{ fontSize: 16, color: "#34D399", fontWeight: 700 }}>{xpRewardData.newElo}</span>
+              </div>
+              <div style={{ width: 1, background: "#1E2028" }} />
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Tier</span>
+                <span style={{ fontSize: 15, color: "#4F8EF7", fontWeight: 700 }}>{xpRewardData.tier}</span>
+              </div>
+              <div style={{ width: 1, background: "#1E2028" }} />
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Level</span>
+                <span style={{ fontSize: 16, color: "#C678DD", fontWeight: 700 }}>{xpRewardData.level}</span>
+              </div>
+            </div>
+            {xpRewardData.nextLab && (
+              <button
+                onClick={() => loadModule(xpRewardData.nextLab)}
+                style={{ marginTop: 8, width: "100%", background: "#4F8EF7", color: "#fff", border: "none", borderRadius: 6, padding: "10px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "normal", lineHeight: 1.4 }}
+              >
+                Start Recommended: {xpRewardData.nextLab.title} (Elo {xpRewardData.nextLab.task_elo}) →
+              </button>
+            )}
           </div>
-          <h2 style={{ margin: 0, color: "#CDD6F4", fontSize: 20, fontWeight: 700, textTransform: "uppercase" }}>Lab Passed!</h2>
-          <p style={{ margin: 0, color: "#34D399", fontSize: 16, fontWeight: 600 }}>
-            +{xpRewardData.xpEarned} XP · Elo {xpRewardData.eloChange >= 0 ? "+" : ""}{xpRewardData.eloChange}
-          </p>
-          <div style={{ display: "flex", gap: 16, marginTop: 6, padding: "10px 16px", background: "#0F1115", borderRadius: 8, border: "1px solid #1E2028" }}>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Elo Rating</span>
-              <span style={{ fontSize: 16, color: "#34D399", fontWeight: 700 }}>{xpRewardData.newElo}</span>
-            </div>
-            <div style={{ width: 1, background: "#1E2028" }} />
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Tier</span>
-              <span style={{ fontSize: 15, color: "#4F8EF7", fontWeight: 700 }}>{xpRewardData.tier}</span>
-            </div>
-            <div style={{ width: 1, background: "#1E2028" }} />
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <span style={{ fontSize: 10, color: "#6C7086", textTransform: "uppercase" }}>Level</span>
-              <span style={{ fontSize: 16, color: "#C678DD", fontWeight: 700 }}>{xpRewardData.level}</span>
-            </div>
-          </div>
-          {xpRewardData.nextLab && (
-            <button
-              onClick={() => loadModule(xpRewardData.nextLab)}
-              style={{ marginTop: 8, background: "#4F8EF7", color: "#fff", border: "none", borderRadius: 6, padding: "8px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-            >
-              Start Recommended: {xpRewardData.nextLab.title} (Elo {xpRewardData.nextLab.task_elo}) →
-            </button>
-          )}
         </div>
       )}
 
       {/* ═══ STATUS BAR ═══ */}
-      <div style={{ height: 22, background: "#071526", borderTop: `1px solid ${IDE.border}`, display: "flex", alignItems: "center", padding: "0 12px", gap: 12, flexShrink: 0, minWidth: 0 }}>
+      <div style={{ height: isTouch ? 30 : 22, background: "#071526", borderTop: `1px solid ${IDE.border}`, display: "flex", alignItems: "center", padding: "0 0 0 12px", gap: 12, flexShrink: 0, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}><GitIcon size={9} color="#4F8EF7" /><span style={{ fontSize: 9.5, color: "#4F8EF7", fontWeight: 600 }}>main</span></div>
+          {!isMobile && <div style={{ display: "flex", alignItems: "center", gap: 4 }}><GitIcon size={9} color="#4F8EF7" /><span style={{ fontSize: 9.5, color: "#4F8EF7", fontWeight: 600 }}>main</span></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}><div style={{ width: 7, height: 7, borderRadius: "50%", background: statusColor }} /><span style={{ fontSize: 9.5, color: IDE.textDim }}>{statusText}</span></div>
         </div>
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflow: "hidden" }}>
-          {(isMobile ? [`Elo ${liveElo}`, `Ln ${cursorLine}`] : [`Elo ${liveElo} (${liveTier})`, "Docker Sandbox", `Ln ${cursorLine}`, `${lineCount} lines`]).map((s, i) => (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflow: "hidden", minWidth: 0 }}>
+          {(isMobile ? [`Elo ${liveElo}`, `Ln ${cursorLine}`] : isTablet ? [`Elo ${liveElo} (${liveTier})`, `Ln ${cursorLine}`, `${lineCount} lines`] : [`Elo ${liveElo} (${liveTier})`, "Docker Sandbox", `Ln ${cursorLine}`, `${lineCount} lines`]).map((s, i) => (
             <span key={i} style={{ fontSize: 9.5, color: IDE.textDim, whiteSpace: "nowrap" }}>{s}</span>
           ))}
         </div>
-        <button onClick={() => setPanelOpen((p) => !p)} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 3, color: IDE.textDim, padding: 0 }}>
-          <PanelIcon size={9} color={IDE.textDim} />
+        <button onClick={() => setPanelOpen((p) => !p)} aria-label={panelOpen ? "Hide panel" : "Show panel"} style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 4, color: IDE.textDim, padding: "0 12px", height: "100%", flexShrink: 0 }}>
+          <PanelIcon size={isTouch ? 12 : 9} color={IDE.textDim} />
           {!isMobile && <span style={{ fontSize: 9.5, color: IDE.textDim }}>Panel</span>}
         </button>
       </div>
     </div>
   );
 }
-

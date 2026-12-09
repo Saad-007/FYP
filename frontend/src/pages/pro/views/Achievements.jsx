@@ -8,11 +8,9 @@ import { supabase } from '../../../lib/supabase'
 
 const ICON_MAP = { CheckCircle2, Zap, Star, Clock, Users, Brain, Lock }
 
-function useIsMobile() {
-  const [m, setM] = useState(() => window.innerWidth < 640)
-  useEffect(() => { const h = () => setM(window.innerWidth < 640); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h) }, [])
-  return m
-}
+// Grids adapt to the space they get (1 column on phones, 2-3 on tablets and desktops), so no resize listener is needed
+const CARD_GRID  = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))', gap: 10 }
+const STAT_GRID  = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10, marginBottom: 24 }
 
 function AchievementCard({ achievement, index }) {
   const { C } = useTheme()
@@ -28,9 +26,9 @@ function AchievementCard({ achievement, index }) {
           {achievement.done ? <Icon size={17} color={achievement.accent} /> : <Lock size={15} color={C.faint} />}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: achievement.done ? C.text : C.textSub, marginBottom: 3 }}>{achievement.title}</div>
-          <div style={{ fontSize: 11, color: C.muted, marginBottom: 9, lineHeight: 1.5 }}>{achievement.desc}</div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: achievement.done ? C.text : C.textSub, marginBottom: 3, overflowWrap: 'anywhere' }}>{achievement.title}</div>
+          <div style={{ fontSize: 11, color: C.muted, marginBottom: 9, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{achievement.desc}</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: C.amber, display: 'flex', alignItems: 'center', gap: 3 }}><Zap size={10} />+{achievement.xp} XP</span>
             {achievement.done
               ? <span style={{ fontSize: 10, fontWeight: 600, color: C.green, background: `${C.green}18`, padding: '2px 7px', borderRadius: 5 }}>Earned</span>
@@ -45,7 +43,6 @@ function AchievementCard({ achievement, index }) {
 
 export default function Achievements() {
   const { C } = useTheme()
-  const isMobile = useIsMobile()
   const [loading, setLoading] = useState(true)
   const [solvedCount, setSolvedCount] = useState(0)
   const [userLevel, setUserLevel] = useState(1)
@@ -100,16 +97,15 @@ export default function Achievements() {
   const earned = dynamicAchievements.filter(a => a.done)
   const locked = dynamicAchievements.filter(a => !a.done)
   const totalXP = earned.reduce((s, a) => s + a.xp, 0)
-  const cols = isMobile ? '1fr' : 'repeat(3, 1fr)'
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto' }}>
+    <div style={{ maxWidth: 900, width: '100%', margin: '0 auto', minWidth: 0 }}>
       <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: isMobile ? 17 : 20, fontWeight: 700, color: C.text, letterSpacing: '-0.03em', marginBottom: 3 }}>Achievements</h1>
+        <h1 style={{ fontSize: 'clamp(17px, 3vw, 20px)', fontWeight: 700, color: C.text, letterSpacing: '-0.03em', marginBottom: 3 }}>Achievements</h1>
         <p style={{ fontSize: 12, color: C.muted }}>Earn badges by hitting milestones across all tracks</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(3,1fr)', gap: 10, marginBottom: 24 }}>
+      <div style={STAT_GRID}>
         <StatCard label="Earned" value={`${earned.length} / ${dynamicAchievements.length}`} sub="All time" Icon={Trophy} accent={C.amber} delay={0} />
         <StatCard label="Achievement XP" value={totalXP.toLocaleString()} sub="From badges" Icon={Zap} accent={C.accent} delay={0.05} />
         <StatCard label="Streak" value={`${userStreak} ${userStreak === 1 ? 'day' : 'days'}`} sub={`Best: ${Math.max(userStreak, 1)} days`} Icon={Flame} accent={C.red} delay={0.1} />
@@ -119,7 +115,7 @@ export default function Achievements() {
         <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
           Earned · {earned.length}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 10 }}>
+        <div style={CARD_GRID}>
           {earned.map((a, i) => <AchievementCard key={a.title} achievement={a} index={i} />)}
         </div>
       </section>
@@ -128,11 +124,10 @@ export default function Achievements() {
         <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
           Locked · {locked.length} remaining
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 10 }}>
+        <div style={CARD_GRID}>
           {locked.map((a, i) => <AchievementCard key={a.title} achievement={a} index={earned.length + i} />)}
         </div>
       </section>
     </div>
   )
 }
-

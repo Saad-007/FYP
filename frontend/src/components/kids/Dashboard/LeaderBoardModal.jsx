@@ -14,7 +14,7 @@ function Row({ rank, name, xp, brain, me }) {
         <div style={{ fontWeight: 900, fontSize: 14, color: '#09090B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}{me ? ' (You)' : ''}</div>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#7C3AED' }}>{BADGE[getBadge(brain)]} {getBadge(brain)} · Brain Power {brain}</div>
       </div>
-      <div style={{ fontWeight: 900, fontSize: 13, color: '#D97706', fontFamily: "'DM Mono',monospace" }}>{xp} XP</div>
+      <div style={{ fontWeight: 900, fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0, color: '#D97706', fontFamily: "'DM Mono',monospace" }}>{xp} XP</div>
     </div>
   )
 }
@@ -28,7 +28,7 @@ export default function LeaderBoardModal({ isOpen, onClose, lb, userId }) {
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
           style={{ position: 'fixed', inset: 0, background: 'rgba(9,9,11,0.45)', backdropFilter: 'blur(4px)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0 }} onClick={e => e.stopPropagation()}
-            style={{ background: '#FAFAFA', borderRadius: 28, width: '100%', maxWidth: 440, maxHeight: '85vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.3)' }}>
+            style={{ background: '#FAFAFA', borderRadius: 28, width: '100%', maxWidth: 440, maxHeight: 'min(85vh, 85dvh)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ background: 'linear-gradient(135deg,#1E1B4B,#3730A3)', padding: '20px 22px', display: 'flex', alignItems: 'center', gap: 12 }}>
               <Trophy size={26} color="#FCD34D" />
               <div style={{ flex: 1 }}>

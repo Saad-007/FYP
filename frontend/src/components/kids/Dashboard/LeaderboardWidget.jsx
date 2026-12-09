@@ -18,10 +18,10 @@ export default function LeaderboardWidget({ lb, onOpen }) {
   const h = headline(lb)
   return (
     <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
-      style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 100%)', border: '2px solid #4F46E5', borderRadius: 24, padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, boxShadow: '0 12px 30px rgba(49, 46, 129, 0.4)', marginBottom: 32, position: 'relative', overflow: 'hidden' }}>
+      style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 100%)', border: '2px solid #4F46E5', borderRadius: 24, padding: '16px clamp(14px,4vw,24px)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, boxShadow: '0 12px 30px rgba(49, 46, 129, 0.4)', marginBottom: 32, position: 'relative', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', top: -50, right: -50, width: 150, height: 150, background: 'radial-gradient(circle, rgba(251,191,36,0.2) 0%, transparent 70%)', filter: 'blur(20px)', pointerEvents: 'none' }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, zIndex: 1 }}>
-        <div style={{ background: 'linear-gradient(135deg, #FBBF24, #D97706)', padding: 12, borderRadius: 16, boxShadow: '0 4px 12px rgba(251,191,36,0.3)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, zIndex: 1, flex: '1 1 220px', minWidth: 0 }}>
+        <div style={{ background: 'linear-gradient(135deg, #FBBF24, #D97706)', padding: 12, borderRadius: 16, flexShrink: 0, boxShadow: '0 4px 12px rgba(251,191,36,0.3)' }}>
           <Trophy size={28} color="#ffffff" strokeWidth={2.5} />
         </div>
         <div>
@@ -32,7 +32,7 @@ export default function LeaderboardWidget({ lb, onOpen }) {
         </div>
       </div>
       <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={onOpen}
-        style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '10px 16px', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)', zIndex: 1 }}>
+        style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '10px 16px', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, backdropFilter: 'blur(4px)', zIndex: 1, flexShrink: 0, whiteSpace: 'nowrap', minHeight: 44 }}>
         View Ranks <ChevronRight size={16} strokeWidth={3} />
       </motion.button>
     </motion.div>

@@ -219,6 +219,7 @@ function ZoneCard({ zone, unlocked, completed, isSelected, completedTasks, onCli
       initial={{ opacity: 0, x: zone.side === 'left' ? -24 : 24 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: Math.min(zone.order, 8) * 0.06 }}
+      className="zone-card"
       onClick={onClick}
       whileHover={unlocked ? { scale: 1.03, y: -2 } : {}}
       style={{ width: '100%', maxWidth: 230, background: completed ? `${zone.color}08` : isSelected ? `${zone.color}06` : '#ffffff', border: `2px solid ${completed ? zone.color + '44' : isSelected ? zone.color : unlocked ? '#E4E4E7' : '#F4F4F5'}`, borderRadius: 18, padding: '15px', cursor: unlocked ? 'pointer' : 'default', opacity: unlocked ? 1 : 0.42, boxShadow: isSelected ? `0 8px 26px ${zone.glow}` : completed ? `0 4px 16px ${zone.color}14` : '0 2px 10px rgba(0,0,0,0.04)', transition: 'all 0.25s' }}>
@@ -428,15 +429,51 @@ export default function KidsDashboard() {
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#FAFAFA', fontFamily: "'Nunito',sans-serif", position: 'relative' }}>
+    <div className="dash-root" style={{ minHeight: '100vh', background: '#FAFAFA', fontFamily: "'Nunito',sans-serif", position: 'relative' }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Syne:wght@700;800;900&family=DM+Mono:wght@500;600&display=swap');
         * { box-sizing: border-box; }
         .mission-panel { position: fixed; top: 0; right: 0; bottom: 0; width: 420px; background: rgba(255,255,255,0.98); backdrop-filter: blur(24px); border-left: 1px solid #E4E4E7; box-shadow: -24px 0 60px rgba(0,0,0,0.07); z-index: 100; padding: 28px 24px; overflow-y: auto; }
+        html, body { overflow-x: hidden; }
+        .dash-root { min-height: 100vh; min-height: 100dvh; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+        .hud { padding-left: max(22px, env(safe-area-inset-left)) !important; padding-right: max(22px, env(safe-area-inset-right)) !important; }
+        .hud-levelbar { min-width: 0; }
+        .dash-content { padding-left: max(20px, env(safe-area-inset-left)) !important; padding-right: max(20px, env(safe-area-inset-right)) !important; padding-bottom: max(80px, calc(60px + env(safe-area-inset-bottom))) !important; }
+        .mission-panel { max-width: 100vw; padding-bottom: max(28px, env(safe-area-inset-bottom)) !important; }
+        @media (min-width: 1100px) { .dash-content { max-width: 820px !important; } }
         @media (max-width: 700px) {
-          .mission-panel { width: 100%; height: 88vh; top: auto; right: 0; bottom: 0; border-left: none; border-top: 1px solid #E4E4E7; border-radius: 24px 24px 0 0; padding: 20px 18px; box-shadow: 0 -16px 48px rgba(0,0,0,0.12); }
+          .mission-panel { width: 100%; height: 88vh; height: 88dvh; top: auto; right: 0; bottom: 0; border-left: none; border-top: 1px solid #E4E4E7; border-radius: 24px 24px 0 0; padding: 20px 18px; box-shadow: 0 -16px 48px rgba(0,0,0,0.12); }
           .hide-sm { display: none !important; }
-          .roadmap-row { grid-template-columns: 1fr !important; }
+
+          /* top bar: two tidy rows instead of one overflowing row */
+          .hud { height: auto !important; flex-wrap: wrap; row-gap: 8px; column-gap: 10px !important; padding-top: 8px !important; padding-bottom: 8px !important; padding-left: max(12px, env(safe-area-inset-left)) !important; padding-right: max(12px, env(safe-area-inset-right)) !important; }
+          .hud-left { order: 1; }
+          .hud-right { order: 2; flex: 1; justify-content: flex-end; gap: 6px !important; min-width: 0; }
+          .hud-level { order: 3; flex: 1 0 100% !important; max-width: none !important; }
+          .shop-label { display: none; }
+
+          /* map: circle on the left, card on the right (keeps the path, no sideways scroll) */
+          .roadmap-row { grid-template-columns: 64px minmax(0, 1fr) !important; padding: 12px 0 !important; }
+          .roadmap-row .cell-empty { display: none !important; }
+          .roadmap-row .cell-circle { grid-column: 1; grid-row: 1; }
+          .roadmap-row .cell-card { grid-column: 2; grid-row: 1; padding-left: 10px !important; padding-right: 0 !important; justify-content: flex-start !important; }
+          .roadmap-row .zone-card { max-width: none !important; }
+          .map-spine { left: 32px !important; }
+          .map-connector { justify-content: flex-start !important; padding-left: 31px; }
+          .dash-content { padding-top: 16px !important; }
+          .stats-grid { gap: 8px !important; margin-top: 36px !important; }
+          .stats-grid > div { padding: 12px 6px !important; }
+          .stats-grid > div > div:nth-child(2) { font-size: 14px !important; }
+        }
+        @media (max-width: 400px) {
+          .chip-xp { display: none !important; }
+          .dash-content { padding-left: max(14px, env(safe-area-inset-left)) !important; padding-right: max(14px, env(safe-area-inset-right)) !important; }
+          .mission-panel { padding: 16px 14px !important; }
+        }
+        /* short landscape screens */
+        @media (max-height: 480px) {
+          .mission-panel { height: 100dvh; border-radius: 0; }
+          .hud { padding-top: 6px !important; padding-bottom: 6px !important; }
         }
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-thumb { background: #E4E4E7; border-radius: 4px; }
@@ -461,8 +498,8 @@ export default function KidsDashboard() {
       ))}
 
       {/* ── TOP HUD ── */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 50, height: 68, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 22px', background: 'rgba(255,255,255,0.93)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #E4E4E7', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
+      <div className="hud" style={{ position: 'sticky', top: 0, zIndex: 50, height: 68, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 22px', background: 'rgba(255,255,255,0.93)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #E4E4E7', gap: 14 }}>
+        <div className="hud-left" style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
           <div style={{ width: 34, height: 34, borderRadius: 10, background: themeColor, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background 0.3s' }}>
             <Navigation size={16} color="#fff" />
           </div>
@@ -471,7 +508,7 @@ export default function KidsDashboard() {
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, flex: 1, maxWidth: 480 }}>
+        <div className="hud-level" style={{ display: 'flex', alignItems: 'center', gap: 9, flex: 1, maxWidth: 480, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 7, padding: '4px 9px', flexShrink: 0 }}>
             <Star size={12} color="#D97706" fill="#D97706" />
             <span style={{ fontSize: 12, fontWeight: 800, color: '#92400E' }}>Lv.{level}</span>
@@ -485,13 +522,13 @@ export default function KidsDashboard() {
           <span className="hide-sm" style={{ fontSize: 11, color: '#71717A', fontWeight: 700, fontFamily: "'DM Mono',monospace", whiteSpace: 'nowrap' }}>{xpInLevel}/{XP_PER_LEVEL}</span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <div className="hud-right" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: isHotStreak ? '#FFF7ED' : '#F4F4F5', border: `1.5px solid ${isHotStreak ? '#F97316' : '#E4E4E7'}`, borderRadius: 8, padding: '4px 10px', animation: isHotStreak ? 'flame-glow 1.5s infinite alternate ease-in-out' : 'none' }}>
             <div style={{ fontSize: 14, animation: isHotStreak ? 'fire-flicker 0.8s infinite' : 'none', filter: isHotStreak ? 'drop-shadow(0 2px 4px rgba(239,68,68,0.4))' : 'grayscale(100%)' }}>🔥</div>
-            <span style={{ fontSize: 12, fontWeight: 900, fontFamily: "'DM Mono',monospace", color: isHotStreak ? '#EA580C' : '#A1A1AA' }}>{streak} {isHotStreak ? 'HOT!' : 'Days'}</span>
+            <span style={{ fontSize: 12, whiteSpace: 'nowrap', fontWeight: 900, fontFamily: "'DM Mono',monospace", color: isHotStreak ? '#EA580C' : '#A1A1AA' }}>{streak} {isHotStreak ? 'HOT!' : 'Days'}</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 7, padding: '4px 9px' }}>
+          <div className="chip-xp" style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 7, padding: '4px 9px' }}>
             <Trophy size={11} color="#10b981" /><span style={{ fontSize: 11, fontWeight: 800, color: '#10b981', fontFamily: "'DM Mono',monospace" }}>{xp}XP</span>
           </div>
 
@@ -501,7 +538,7 @@ export default function KidsDashboard() {
 
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsShopOpen(true)}
             style={{ background: '#8B5CF6', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', color: '#fff', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 12, boxShadow: '0 4px 10px rgba(139,92,246,0.3)' }}>
-            <ShoppingBag size={14} /> Shop
+            <ShoppingBag size={14} /> <span className="shop-label">Shop</span>
           </motion.button>
 
           <div onClick={() => navigate('/kids/profile', { state: { profile, xp, level, streak, gems, completedTasks, activeFrame } })}
@@ -517,7 +554,7 @@ export default function KidsDashboard() {
       </div>
 
       {/* ── CONTENT ── */}
-      <div style={{ maxWidth: 740, margin: '0 auto', padding: '24px 20px 80px', position: 'relative', zIndex: 10 }}>
+      <div className="dash-content" style={{ maxWidth: 740, margin: '0 auto', padding: '24px 20px 80px', position: 'relative', zIndex: 10 }}>
 
         {/* ── AI BUDDY HERO ── */}
         <BuddyHeroCard onOpen={openBuddy} />
@@ -562,7 +599,7 @@ export default function KidsDashboard() {
 
         {/* ── ZIGZAG MAP ── */}
         <div style={{ position: 'relative' }}>
-          <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 3, transform: 'translateX(-50%)', background: `linear-gradient(180deg, ${themeColor}, #8b5cf6, #0ea5e9, #ec4899, #10b981, #06b6d4, #f59e0b, #ef4444)`, opacity: 0.2, borderRadius: 99, pointerEvents: 'none', transition: 'background 0.3s' }} />
+          <div className="map-spine" style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 3, transform: 'translateX(-50%)', background: `linear-gradient(180deg, ${themeColor}, #8b5cf6, #0ea5e9, #ec4899, #10b981, #06b6d4, #f59e0b, #ef4444)`, opacity: 0.2, borderRadius: 99, pointerEvents: 'none', transition: 'background 0.3s' }} />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
             {ZONES_LIST.map((zone, index) => {
@@ -574,22 +611,22 @@ export default function KidsDashboard() {
               return (
                 <div key={zone.id}>
                   <div className="roadmap-row" style={{ display: 'grid', gridTemplateColumns: '1fr 80px 1fr', alignItems: 'center', padding: '18px 0' }}>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingRight: 18 }}>
+                    <div className={zone.side === 'left' ? 'cell-card' : 'cell-empty'} style={{ display: 'flex', justifyContent: 'flex-end', paddingRight: 18 }}>
                       {zone.side === 'left'
                         ? <ZoneCard zone={zone} unlocked={unlocked} completed={completed} isSelected={isSelected} completedTasks={completedTasks} onClick={() => toggleZone(zone)} />
                         : <div style={{ height: 3, width: '60%', background: unlocked ? `linear-gradient(270deg,${zone.color}44,transparent)` : '#F4F4F5', borderRadius: 99, alignSelf: 'center' }} />}
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <div className="cell-circle" style={{ display: 'flex', justifyContent: 'center' }}>
                       <ZoneCircle zone={zone} unlocked={unlocked} completed={completed} isSelected={isSelected} index={index} onClick={() => toggleZone(zone)} nodeRef={el => { nodeRefs.current[zone.id] = el }} />
                     </div>
-                    <div style={{ paddingLeft: 18 }}>
+                    <div className={zone.side === 'right' ? 'cell-card' : 'cell-empty'} style={{ paddingLeft: 18 }}>
                       {zone.side === 'right'
                         ? <ZoneCard zone={zone} unlocked={unlocked} completed={completed} isSelected={isSelected} completedTasks={completedTasks} onClick={() => toggleZone(zone)} />
                         : <div style={{ height: 3, width: '60%', background: unlocked ? `linear-gradient(90deg,${zone.color}44,transparent)` : '#F4F4F5', borderRadius: 99, alignSelf: 'center' }} />}
                     </div>
                   </div>
                   {!isLast && (
-                    <div style={{ display: 'flex', justifyContent: 'center', position: 'relative', zIndex: 5, margin: '-4px 0' }}>
+                    <div className="map-connector" style={{ display: 'flex', justifyContent: 'center', position: 'relative', zIndex: 5, margin: '-4px 0' }}>
                       <div style={{ position: 'relative', width: 3, height: 36 }}>
                         <div style={{ position: 'absolute', inset: 0, background: '#F4F4F5', borderRadius: 99 }} />
                         {zoneUnlocked(ZONES_LIST[index + 1], completedTasks) && (
@@ -607,7 +644,7 @@ export default function KidsDashboard() {
 
         {/* Bottom stats */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginTop: 52 }}>
+          className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginTop: 52 }}>
           {[
             { label: 'Zones Complete', value: `${completedZonesCount}/${TOTAL_ZONES}`, Icon: Compass, color: themeColor },
             { label: 'Total XP',       value: `${xp} XP`,                              Icon: Star,    color: '#D97706' },
