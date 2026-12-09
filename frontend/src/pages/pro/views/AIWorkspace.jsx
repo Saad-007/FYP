@@ -68,6 +68,12 @@ print("Mean:", arr.mean())`,
   "algorithms.py": `# Algorithm Practice: Two Sum\ndef two_sum(nums, target):\n    seen = {}\n    for i, num in enumerate(nums):\n        if target - num in seen:\n            return [seen[target - num], i]\n        seen[num] = i\n    return []\nprint("Indices:", two_sum([2, 7, 11, 15], 9))`,
 };
 
+const FILE_TASK_SUMMARIES = {
+  "main.py": "Practice NumPy array operations and compute the arithmetic mean in the isolated Docker sandbox.",
+  "data_science.py": "Filter numerical dataset elements greater than 30 using Python list comprehension and print the resulting subset.",
+  "algorithms.py": "Implement the Two Sum algorithm in O(n) time using a hash map (dictionary) to return indices of numbers adding up to target.",
+};
+
 const ALL_MODULES = [
   ...(MODULES_DATA.data_scientist || []),
   ...(MODULES_DATA.ml_engineer || []),
@@ -746,7 +752,7 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
 
         {!isMobile && sidebarOpen && <div onMouseDown={() => { hDragActive.current = true; }} style={{ width: 3, flexShrink: 0, cursor: "col-resize", background: "transparent", transition: "background 0.15s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")} />}
 
-        {/* Editor + Bottom Panel */}
+        {/* Editor + Task Summary + Bottom Panel */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
           <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
             {activeFile ? (
@@ -755,6 +761,51 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
               <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: IDE.textDim, fontSize: 13, background: IDE.editor }}>Select or Upload a file to view code.</div>
             )}
           </div>
+
+          {activeFile && (
+            <div style={{
+              padding: "7px 14px",
+              background: "#131620",
+              borderTop: `1px solid ${IDE.border}`,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexShrink: 0,
+              fontSize: 11.5,
+              color: "#CBD5E1",
+              lineHeight: 1.45,
+            }}>
+              <span style={{
+                background: "rgba(79,142,247,0.16)",
+                color: "#60A5FA",
+                fontWeight: 700,
+                fontSize: 10,
+                padding: "2px 7px",
+                borderRadius: 4,
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
+                whiteSpace: "nowrap",
+              }}>
+                Task Summary
+              </span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                {activeFile === "main.py" && activeMod
+                  ? (() => {
+                      const taskLines = (activeMod.starterCode || "")
+                        .split("\n")
+                        .filter((l) => /^#\s*(\d+\.|Task:)/i.test(l.trim()))
+                        .map((l) => l.replace(/^#\s*(Task:\s*)?/i, "").trim())
+                        .filter(Boolean);
+                      const extracted =
+                        activeMod.description ||
+                        activeMod.objective ||
+                        (taskLines.length > 0 ? taskLines.join(" · ") : FILE_TASK_SUMMARIES["main.py"]);
+                      return `${activeMod.title} (Elo ${activeMod.task_elo}): ${extracted}`;
+                    })()
+                  : FILE_TASK_SUMMARIES[activeFile] || `Write, test, and validate your Python solution in ${activeFile}.`}
+              </span>
+            </div>
+          )}
 
           {panelOpen && <div onMouseDown={() => { vDragActive.current = true; }} style={{ height: 4, flexShrink: 0, cursor: "row-resize", background: "transparent", transition: "background 0.15s" }} onMouseEnter={(e) => (e.currentTarget.style.background = "#4F8EF7")} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")} />}
 
@@ -923,3 +974,4 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
     </div>
   );
 }
+

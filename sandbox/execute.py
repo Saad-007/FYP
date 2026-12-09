@@ -26,7 +26,7 @@ def _capture_plots():
                 fig.savefig(buf, format="png", bbox_inches="tight", dpi=110)
                 buf.seek(0)
                 b64 = base64.b64encode(buf.read()).decode("utf-8")
-                result["plots"].append(f"data:image/png;base64,{b64}")
+                result["plots"].append(b64)
             plt.close("all")
     except Exception:
         pass
@@ -196,3 +196,5 @@ def run(port=8000):
 
 if __name__ == "__main__":
     run()
+
+
