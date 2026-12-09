@@ -790,7 +790,18 @@ export default function AIWorkspace({ onClose, zoneId, userId }) {
               </span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                 {activeFile === "main.py" && activeMod
-                  ? `${activeMod.title} (Elo ${activeMod.task_elo}): ${activeMod.description || activeMod.objective || activeMod.prompt || FILE_TASK_SUMMARIES["main.py"]}`
+                  ? (() => {
+                      const taskLines = (activeMod.starterCode || "")
+                        .split("\n")
+                        .filter((l) => /^#\s*(\d+\.|Task:)/i.test(l.trim()))
+                        .map((l) => l.replace(/^#\s*(Task:\s*)?/i, "").trim())
+                        .filter(Boolean);
+                      const extracted =
+                        activeMod.description ||
+                        activeMod.objective ||
+                        (taskLines.length > 0 ? taskLines.join(" · ") : FILE_TASK_SUMMARIES["main.py"]);
+                      return `${activeMod.title} (Elo ${activeMod.task_elo}): ${extracted}`;
+                    })()
                   : FILE_TASK_SUMMARIES[activeFile] || `Write, test, and validate your Python solution in ${activeFile}.`}
               </span>
             </div>
