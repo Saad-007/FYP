@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import * as Icons from 'lucide-react'
 import { Trophy, X, RotateCcw, ArrowRight, CheckCircle2, SlidersHorizontal } from 'lucide-react'
 import { XP_MAP } from '../../../data/kids/zoneData'
+import { useTaskTelemetry } from '../../../utils/useTaskTelemetry'
+import TaskHint from './TaskHint'
 
 const DynamicIcon = ({ name, size = 32, color = 'currentColor', fill = 'none', ...props }) => {
   const IconComponent = Icons[name] || Icons.Puzzle
@@ -20,6 +22,7 @@ function shuffle(arr) {
 
 export default function LogicTask({ zone, data, onComplete }) {
   const taskType = data?.type || 'order'
+  const telemetry = useTaskTelemetry(data)
 
   // ── ORDER STATE ──
   const [available, setAvailable] = useState(data?.blocks || [])
@@ -63,8 +66,10 @@ export default function LogicTask({ zone, data, onComplete }) {
   const [successMsg, setSuccessMsg] = useState(null)
 
   const triggerAutoComplete = (msg) => {
+    if (telemetry.isDone()) return
+    const metrics = telemetry.finish()
     setSuccessMsg(msg)
-    setTimeout(() => onComplete(), 1200)
+    setTimeout(() => onComplete(metrics), 1200)
   }
 
   useEffect(() => {
@@ -102,11 +107,12 @@ export default function LogicTask({ zone, data, onComplete }) {
     setAvailable(prev => [...prev, block])
   }
   const handleCheckOrder = () => {
+    if (telemetry.isDone() || showError) return
     const targetLength = data?.targetOrder?.length || 4
     if (answer.length < targetLength) { setShowError(true); return }
     const isCorrect = answer.every((block, index) => block.id === data.targetOrder[index])
     if (isCorrect) triggerAutoComplete('Brilliant! Sequence cracked! 🎯')
-    else setShowError(true)
+    else { telemetry.addWrong(); setShowError(true) }
   }
   const handleRetryOrder = () => {
     setAvailable(data?.blocks || [])
@@ -120,7 +126,7 @@ export default function LogicTask({ zone, data, onComplete }) {
     setSelectedLeftId(pairId)
   }
   const handleRightTap = (rightItem) => {
-    if (!selectedLeftId || matchedIds.includes(rightItem.id)) return
+    if (!selectedLeftId || wrongRightId || matchedIds.includes(rightItem.id)) return
     if (rightItem.id === selectedLeftId) {
       const next = [...matchedIds, rightItem.id]
       setMatchedIds(next)
@@ -129,6 +135,7 @@ export default function LogicTask({ zone, data, onComplete }) {
         setTimeout(() => triggerAutoComplete('All connected — Shabash! ✨'), 400)
       }
     } else {
+      telemetry.addWrong()
       setWrongRightId(rightItem.id)
       setTimeout(() => { setWrongRightId(null); setSelectedLeftId(null) }, 700)
     }
@@ -136,7 +143,7 @@ export default function LogicTask({ zone, data, onComplete }) {
 
   // ── FIND LOGIC ──
   const handleFindTap = (item) => {
-    if (foundIds.includes(item.id)) return
+    if (foundIds.includes(item.id) || wrongFindId === item.id) return
     if (item.isTarget) {
       const next = [...foundIds, item.id]
       setFoundIds(next)
@@ -144,6 +151,7 @@ export default function LogicTask({ zone, data, onComplete }) {
         setTimeout(() => triggerAutoComplete('Sharp eyes! Anomaly found! 🔍'), 400)
       }
     } else {
+      telemetry.addWrong()
       setWrongFindId(item.id)
       setTimeout(() => setWrongFindId(null), 700)
     }
@@ -151,6 +159,7 @@ export default function LogicTask({ zone, data, onComplete }) {
 
   // ── SLIDER LOGIC ──
   const handleCheckSlider = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     const target = data?.target ?? 100
     const isPass = data?.exactTarget
       ? Math.abs(sliderValue - target) <= (data?.step || 5)
@@ -159,6 +168,7 @@ export default function LogicTask({ zone, data, onComplete }) {
     if (isPass) {
       triggerAutoComplete('Perfect calibration! 🎯')
     } else {
+      telemetry.addWrong(1800)
       setSliderHint(`Set the slider to ${target}${data?.unit ? ` ${data.unit}` : ''}!`)
       setTimeout(() => setSliderHint(null), 1800)
     }
@@ -179,6 +189,7 @@ export default function LogicTask({ zone, data, onComplete }) {
     setSelectHint(null)
   }
   const handleCheckSelect = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     const requiredCount = data?.requiredCount || 1
     if (selectedIds.length < requiredCount) {
       setSelectHint(`Pick ${requiredCount} option${requiredCount > 1 ? 's' : ''} first!`)
@@ -190,6 +201,7 @@ export default function LogicTask({ zone, data, onComplete }) {
       const selectedSet = new Set(selectedIds)
       const isCorrect = correctSet.size === selectedSet.size && [...correctSet].every(id => selectedSet.has(id))
       if (!isCorrect) {
+        telemetry.addWrong(1800)
         setSelectHint('Not quite the safest choice — try again! 🧐')
         setTimeout(() => { setSelectedIds([]); setSelectHint(null) }, 1800)
         return
@@ -210,6 +222,7 @@ export default function LogicTask({ zone, data, onComplete }) {
     setSortHint(null)
   }
   const handleCheckSort = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     if (sortUnassigned.length > 0) {
       setSortHint('Put all items into the boxes above first! 🌟')
       setTimeout(() => setSortHint(null), 1800)
@@ -232,6 +245,7 @@ export default function LogicTask({ zone, data, onComplete }) {
     if (isCorrect) {
       triggerAutoComplete('Perfect sorting logic! 🎯')
     } else {
+      telemetry.addWrong(1800)
       setSortHint('Oops! Check the categories and try again. 🧐')
       setTimeout(() => {
         setSortUnassigned(data.items)
@@ -282,7 +296,7 @@ export default function LogicTask({ zone, data, onComplete }) {
                 </div>
               </div>
               <h2 style={{ fontSize: 24, fontWeight: 900, color: '#1F2937', margin: '0 0 10px' }}>Not Quite!</h2>
-              <p style={{ fontSize: 14, color: '#6B7280', margin: '0 0 22px', fontWeight: 700 }}>Check the numbered steps in the hint and try again! 🔄</p>
+              <p style={{ fontSize: 14, color: '#6B7280', margin: '0 0 22px', fontWeight: 700 }}>Think about what must happen first, then try again! 🔄</p>
 
               <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={handleRetryOrder}
                 style={{ width: '100%', padding: '14px 10px', background: '#FECACA', color: '#B91C1C', border: 'none', borderRadius: 16, fontWeight: 900, fontSize: 15, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -305,11 +319,7 @@ export default function LogicTask({ zone, data, onComplete }) {
         <div style={{ fontSize: 16, fontWeight: 900, color: '#000', marginBottom: 6 }}>
           {data?.instruction || 'Complete the logic puzzle! 🎯'}
         </div>
-        {data?.hint && (
-          <div style={{ fontSize: 12, fontWeight: 800, color: '#0F766E' }}>
-            💡 Hint: {data.hint}
-          </div>
-        )}
+        <TaskHint data={data} onUse={telemetry.addHint} />
       </div>
 
       {/* ================== ORDER ================== */}

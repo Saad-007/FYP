@@ -10,6 +10,7 @@ import RegisterPage from './pages/auth/RegisterPage'
 import ProfileSetup from './pages/auth/ProfileSetup'
 import KidsMissionPage from './pages/kids/KidMissionPage'
 import KidsDashboard from './pages/kids/KidsDashboard'
+import AIBuddyHub from './pages/kids/AIBuddyHub'
 import ProDashboard from './pages/pro/ProDashboard'
 import { ThemeProvider } from './pages/pro/data/ThemeContext'
 import KidsProfilePage from './pages/kids/ProfilePage'
@@ -94,7 +95,10 @@ export default function App() {
         <Route path="/kids/dashboard" element={
           <ProtectedRoute requiredMode="kids"><KidsDashboard /></ProtectedRoute>
         } />
-        <Route path="/kids/mission/:zoneId/:taskId" element={
+        <Route path="/kids/buddy" element={
+          <ProtectedRoute requiredMode="kids"><AIBuddyHub /></ProtectedRoute>
+        } />
+        <Route path="/kids/mission/:zoneId/:taskType" element={
           <ProtectedRoute requiredMode="kids"><KidsMissionPage /></ProtectedRoute>
         } />
         <Route path="/pro/dashboard" element={

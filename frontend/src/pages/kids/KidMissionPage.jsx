@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate, useParams } from 'react-router-dom'
 import * as Icons from 'lucide-react'
@@ -8,9 +8,12 @@ import { supabase } from '../../lib/supabase'
 import VisualTask        from '../../components/kids/mission/VisualTask'
 import LogicTask         from '../../components/kids/mission/LogicTask'
 import BadgeCelebration  from '../../components/kids/mission/BadgeCelebration'
+import BrainPowerMeter   from '../../components/kids/mission/BrainPowerMeter'
 import TaskTabBar        from '../../components/kids/Shared/TaskTabBar'
 import AIMascot          from '../../components/kids/Shared/AIMascot'
 import { ZONE_CURRICULUM, XP_MAP, TASK_TYPES, XP_PER_LEVEL } from '../../data/kids/zoneData'
+import { createRatings, loadRatings, saveRatings, applyTaskResult, determineNextTaskVariant, TASK_RATINGS } from '../../utils/eloEngine'
+import { buildTaskVariant } from '../../utils/taskVariants'
 
 const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
   const IconComponent = Icons[name] || Icons.HelpCircle
@@ -19,6 +22,14 @@ const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
 
 // Single source of truth: whatever TASK_TYPES says (now: visual, logic)
 const ORDER = TASK_TYPES.map(t => t.id)
+
+const DEFAULT_PLAN = { tier: 'medium', reason: 'steady', label: null, suggestBuddy: false }
+
+// Starting level for a skill, from the child's saved rating and last score.
+function planForSkill(ratings, skill) {
+  const recent = ratings.recentScores[skill] || []
+  return determineNextTaskVariant({ elo: ratings[`${skill}Elo`], lastScore: recent[recent.length - 1] ?? 0.7, recentScores: recent })
+}
 
 export default function KidMissionPage() {
   const { zoneId, taskType } = useParams()
@@ -30,6 +41,11 @@ export default function KidMissionPage() {
   const [completed, setCompleted]   = useState([])
   const [totalXp, setTotalXp]       = useState(0)
   const [showBadge, setShowBadge]   = useState(false)
+
+  // ── Adaptive ELO ──
+  const [ratings, setRatings]       = useState(createRatings)
+  const [plan, setPlan]             = useState({})          // { visual: {tier,label,...}, logic: {...} }
+  const [lastResult, setLastResult] = useState(null)        // { skill, delta }
 
   // ── ARIA mascot ──
   const [ariaMode, setAriaMode] = useState('idle')
@@ -73,6 +89,9 @@ export default function KidMissionPage() {
           }
         } catch { /* corrupted storage: start fresh */ }
       }
+      const r = loadRatings(session?.user?.id || 'guest')
+      setRatings(r)
+      setPlan({ visual: planForSkill(r, 'visual'), logic: planForSkill(r, 'logic') })
       if (zone) triggerAria('thinking', `Briefing incoming for ${zone.label}...`, 4000)
     }
     init()
@@ -117,7 +136,13 @@ export default function KidMissionPage() {
     localStorage.setItem(shopKey, JSON.stringify(shop))
   }, [userId, zoneId])
 
-  const handleComplete = useCallback(() => {
+  const variant = plan[activeTask] || DEFAULT_PLAN
+  const tier = variant.tier
+
+  // Task content for the chosen level (zoneData itself is never changed)
+  const taskData = useMemo(() => (zone?.[activeTask] ? buildTaskVariant(zone[activeTask], tier) : null), [zone, activeTask, tier])
+
+  const handleComplete = useCallback((metrics) => {
     if (completed.includes(activeTask)) return // guard against double-fire
 
     const xpEarned = XP_MAP[activeTask]
@@ -127,15 +152,30 @@ export default function KidMissionPage() {
     saveProgressGlobally(activeTask, xpEarned)
     setCompleted(next)
 
+    // Update the ELO rating (skipped when the result was not judged, e.g. offline drawing demo)
+    if (!metrics?.unrated) {
+      const score = metrics?.performanceScore ?? 0.7
+      const res = applyTaskResult(ratings, { skill: activeTask, difficultyRating: TASK_RATINGS[tier], performanceScore: score })
+      setRatings(res.ratings)
+      saveRatings(res.ratings, userId || 'guest')
+      setLastResult({ skill: activeTask, delta: res.ratings.overallElo - ratings.overallElo }) // meter shows the overall rating, so show its change
+      const other = ORDER.find(t => !next.includes(t))
+      if (other) {
+        setPlan(p => ({ ...p, [other]: determineNextTaskVariant({
+          elo: res.ratings[`${other}Elo`], lastScore: score, recentScores: res.ratings.recentScores[activeTask],
+        }) }))
+      }
+    }
+
     if (ORDER.every(t => next.includes(t))) {
       triggerAria('happy', `+${xpEarned} XP! Zone complete. You're a true AI Hero!`, 8000)
       setTimeout(() => setShowBadge(true), 400)
     } else {
       triggerAria('happy', `+${xpEarned} XP & 15 Gems earned! You're on fire!`, 4000)
       const nextTask = ORDER.find(t => !next.includes(t))
-      if (nextTask) setTimeout(() => setActiveTask(nextTask), 500)
+      if (nextTask) setTimeout(() => setActiveTask(nextTask), 2800) // long enough to read the Brain Power meter
     }
-  }, [activeTask, completed, triggerAria, saveProgressGlobally])
+  }, [activeTask, completed, ratings, tier, userId, triggerAria, saveProgressGlobally])
 
   if (!zone) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Nunito',sans-serif", background: '#FAFAFA' }}>
@@ -188,6 +228,7 @@ export default function KidMissionPage() {
           <div className="top-bar-title" style={{ fontSize: 16, fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", letterSpacing: '-0.3px' }}>{zone.label}</div>
           <div className="top-bar-subtitle" style={{ fontSize: 12, color: '#71717A', fontWeight: 700 }}>Finish both tasks to earn your badge</div>
         </div>
+        <BrainPowerMeter ratings={ratings} compact />
         {totalXp > 0 && (
           <motion.div className="top-bar-xp" initial={{ scale: 0 }} animate={{ scale: 1 }}
             style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(217,119,6,0.1)' }}>
@@ -218,14 +259,30 @@ export default function KidMissionPage() {
               <div className="task-xp-badge" style={{ marginLeft: 'auto', background: `${meta.color}0D`, border: `1px solid ${meta.color}30`, borderRadius: 99, padding: '6px 14px', fontSize: 12, fontWeight: 900, color: meta.color, fontFamily: "'DM Mono',monospace" }}>+{meta.xp} XP</div>
             </div>
 
+            {!completed.includes(activeTask) && variant.label && variant.reason !== 'steady' && (
+              <div style={{ display: 'inline-block', marginBottom: 12, background: variant.reason === 'challenge' ? '#FEF3C7' : '#E0F2FE', color: variant.reason === 'challenge' ? '#92400E' : '#075985', borderRadius: 99, padding: '6px 14px', fontSize: 12, fontWeight: 900 }}>
+                {variant.label}
+              </div>
+            )}
+
+            {!completed.includes(activeTask) && variant.suggestBuddy && (
+              <div style={{ background: '#F5F3FF', border: '2px solid #DDD6FE', borderRadius: 16, padding: '12px 16px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 800, color: '#5B21B6', flex: 1, minWidth: 180 }}>💡 Want a quick chat with Buddy first? It can help you get ready!</span>
+                <button onClick={() => navigate('/kids/buddy', { state: { starter: zone.buddyStarter || null, mode: 'free' } })}
+                  style={{ background: '#7C3AED', color: '#fff', border: 'none', borderRadius: 12, padding: '8px 16px', fontWeight: 900, fontSize: 13, cursor: 'pointer' }}>
+                  <MessageCircle size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Ask Buddy
+                </button>
+              </div>
+            )}
+
             <h2 style={{ fontSize: 'clamp(22px,4vw,28px)', fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", marginBottom: 16, lineHeight: 1.2, letterSpacing: '-0.5px' }}>
-              {zone[activeTask]?.title || 'Task Title'}
+              {taskData?.title || 'Task Title'}
             </h2>
 
-            {(zone[activeTask]?.instruction || zone[activeTask]?.scenario) && (
+            {(taskData?.instruction || taskData?.scenario) && (
               <div className="instruction-box" style={{ background: '#FAFAFA', border: '1px solid #E4E4E7', borderRadius: 16, padding: '16px 20px', fontSize: 14, color: '#52525B', lineHeight: 1.6, display: 'flex', gap: 12, fontWeight: 600 }}>
                 <Sparkles size={18} color={meta.color} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>{zone[activeTask].instruction || zone[activeTask].scenario}</span>
+                <span>{taskData.instruction || taskData.scenario}</span>
               </div>
             )}
           </div>
@@ -238,6 +295,7 @@ export default function KidMissionPage() {
                 </div>
                 <div style={{ fontSize: 24, fontWeight: 900, color: '#09090B', fontFamily: "'Syne',sans-serif", marginBottom: 8 }}>Task Completed!</div>
                 <div style={{ fontSize: 15, color: '#71717A', fontWeight: 600 }}>You earned <span style={{ color: '#10B981', fontWeight: 800 }}>+{XP_MAP[activeTask]} XP</span></div>
+                {lastResult?.skill === activeTask && <BrainPowerMeter ratings={ratings} delta={lastResult.delta} />}
 
                 {!allDone && (
                   <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
@@ -245,6 +303,9 @@ export default function KidMissionPage() {
                     style={{ marginTop: 32, padding: '18px 36px', background: zone.color, color: '#ffffff', border: 'none', borderRadius: 16, fontSize: 16, fontWeight: 900, cursor: 'pointer', fontFamily: "'Nunito',sans-serif", display: 'inline-flex', alignItems: 'center', gap: 10, boxShadow: `0 10px 25px ${zone.glow}` }}>
                     Next Task <ChevronRight size={18} strokeWidth={3} />
                   </motion.button>
+                )}
+                {!allDone && plan[ORDER.find(t => !completed.includes(t))]?.reason !== 'steady' && plan[ORDER.find(t => !completed.includes(t))]?.label && (
+                  <div style={{ marginTop: 12, fontSize: 13, fontWeight: 800, color: '#7C3AED' }}>{plan[ORDER.find(t => !completed.includes(t))].label}</div>
                 )}
 
                 {allDone && (
@@ -256,9 +317,9 @@ export default function KidMissionPage() {
                 )}
               </motion.div>
             ) : activeTask === 'visual' ? (
-              <VisualTask key={`v-${zoneId}`} zone={zone} data={zone.visual} onComplete={handleComplete} />
+              <VisualTask key={`v-${zoneId}-${tier}`} zone={zone} data={taskData} onComplete={handleComplete} />
             ) : (
-              <LogicTask  key={`l-${zoneId}`} zone={zone} data={zone.logic}  onComplete={handleComplete} />
+              <LogicTask  key={`l-${zoneId}-${tier}`} zone={zone} data={taskData} onComplete={handleComplete} />
             )}
           </AnimatePresence>
         </motion.div>

@@ -1,6 +1,13 @@
 /**
  * src/data/kids/zoneData.js
- * Edu-AIQuest: The Ultimate 24-Zone Real-World Life & AI Curriculum for Kids (Ages 5-12)
+ * Edu-AIQuest: 24-Zone Real-World Life & AI Curriculum for Kids (Ages 5-12)
+ *
+ * Design rules used for every task:
+ *  - Short instructions, simple words.
+ *  - Hints NUDGE, they never give the answer away.
+ *  - No spoilers in labels or colours (no "1. Wake Up", no green-vs-grey targets).
+ *  - Wrong options are believable, so the child has to think.
+ *  - Every task has `why`: a one/two-sentence explanation to show after success.
  */
 
 export const XP_MAP = { visual: 100, logic: 125 };
@@ -12,760 +19,695 @@ export const TASK_TYPES = [
   { id: 'logic',  label: 'Logic Task',  icon: 'Puzzle',     color: '#10B981', bg: '#F0FDF4', xp: 125, desc: 'Real-Life Logic Puzzle' },
 ];
 
+// ── small helpers (keep the data below readable) ─────────────────────────────
+const P = {
+  good:   { color: '#DCFCE7', iconColor: '#16A34A' },
+  bad:    { color: '#FEE2E2', iconColor: '#DC2626' },
+  blue:   { color: '#DBEAFE', iconColor: '#2563EB' },
+  pink:   { color: '#FCE7F3', iconColor: '#DB2777' },
+  amber:  { color: '#FEF3C7', iconColor: '#D97706' },
+  gray:   { color: '#F3F4F6', iconColor: '#4B5563' },
+  purple: { color: '#EDE9FE', iconColor: '#7C3AED' },
+};
+const it   = (id, icon, label, type, p) => ({ id, icon, label, type, ...P[p] });          // sort item
+const BL   = {
+  blue:   { color: '#2563EB', bg: '#BFDBFE' }, amber: { color: '#D97706', bg: '#FDE68A' },
+  green:  { color: '#16A34A', bg: '#BBF7D0' }, purple:{ color: '#7C3AED', bg: '#DDD6FE' },
+  pink:   { color: '#DB2777', bg: '#FBCFE8' }, sky:   { color: '#0EA5E9', bg: '#BAE6FD' },
+};
+const blk  = (id, icon, label, p) => ({ id, icon, label, ...BL[p] });                    // order block
+const cell = (id, icon, label, isTarget, color) => ({ id, icon, label, isTarget, color }); // find cell (same colour for all!)
+const opt  = (id, icon, label) => ({ id, icon, label });                                   // select option
+const pair = (id, li, ll, ri, rl) => ({ id, leftIcon: li, leftLabel: ll, rightIcon: ri, rightLabel: rl });
+const rule = (id, ii, il, ti, tl) => ({ id, ifIcon: ii, ifLabel: il, thenIcon: ti, thenLabel: tl });
+const bin  = (id, label, activeBg, borderColor) => ({ id, label, activeBg, borderColor });
+
+const BINS_GOOD_BAD = (g, b) => [bin('good', g, '#DCFCE7', '#16A34A'), bin('bad', b, '#FEE2E2', '#DC2626')];
+
 export const ZONE_CURRICULUM = {
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 1: SMART TECH IN MY DAILY LIFE
-  // ══════════════════════════════════════════════════════════════════════
+  // ══════════ LEVEL 1: SMART TECH IN MY DAILY LIFE ══════════
 
-  "zone-1": {
-    label: 'Smart vs. Everyday', color: '#3B82F6', glow: 'rgba(59,130,246,0.22)',
+  'zone-1': {
     visual: {
-      type: 'sort',
-      title: 'Smart AI vs. Normal Things Around Me 🏠',
-      instruction: 'Look around your room! Put things that use AI to think into SMART AI, and normal everyday objects into NORMAL.',
-      bins: [
-        { id: 'smart', label: 'SMART AI 🧠', activeBg: '#E0E7FF', borderColor: '#4F46E5' },
-        { id: 'basic', label: 'NORMAL OBJECT 🚲', activeBg: '#F3F4F6', borderColor: '#9CA3AF' }
-      ],
+      type: 'sort', title: 'Smart AI or Normal? 🧠',
+      instruction: 'Some things learn and make guesses (AI). Others just do one job. Sort them!',
+      hint: 'AI learns from examples. Does the thing do that?',
+      why: 'AI learns from lots of examples and makes smart guesses. A pencil or a bike only does what you make it do.',
+      bins: [bin('smart', 'USES AI 🧠', '#E0E7FF', '#4F46E5'), bin('basic', 'NO AI ✏️', '#F3F4F6', '#9CA3AF')],
       items: [
-        { id: 'siri',   icon: 'Bot',        label: 'Voice Assistant', type: 'smart', color: '#DBEAFE', iconColor: '#2563EB' },
-        { id: 'yt',     icon: 'Tv',         label: 'YouTube App',     type: 'smart', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'bike',   icon: 'Bike',       label: 'Bicycle',         type: 'basic', color: '#F3F4F6', iconColor: '#4B5563' },
-        { id: 'pencil', icon: 'PenTool',    label: 'Wooden Pencil',   type: 'basic', color: '#E5E7EB', iconColor: '#6B7280' }
-      ]
+        it('voice', 'Bot', 'Voice assistant', 'smart', 'blue'),
+        it('rec', 'Tv', 'App that suggests videos', 'smart', 'blue'),
+        it('face', 'ScanFace', 'Phone that opens with your face', 'smart', 'blue'),
+        it('pencil', 'PenTool', 'Wooden pencil', 'basic', 'gray'),
+        it('bike', 'Bike', 'Bicycle', 'basic', 'gray'),
+        it('book', 'BookOpen', 'Paper book', 'basic', 'gray'),
+      ],
     },
     logic: {
-      type: 'match',
-      title: 'Human Senses vs. Tablet Sensors 🔗',
-      instruction: 'Connect each part of your tablet/phone to what it does in real life!',
-      hint: 'Camera takes photos · Microphone hears your voice · Speaker plays music',
+      type: 'match', title: 'What Do the Parts Do? 🔗',
+      instruction: 'Match each part of a tablet to its job.',
+      hint: 'Which part do you talk into?',
+      why: 'These parts work like eyes, ears and a mouth. AI uses what they collect to help you.',
       pairs: [
-        { id: 'p1', leftIcon: 'Camera',  leftLabel: 'Tablet Camera 📷',   rightIcon: 'ScanFace',   rightLabel: 'Sees Your Face 😊' },
-        { id: 'p2', leftIcon: 'Mic',     leftLabel: 'Microphone 🎤',      rightIcon: 'MessageCircle', rightLabel: 'Listens to Voice 🗣️' },
-        { id: 'p3', leftIcon: 'Volume2', leftLabel: 'Audio Speaker 🔊',   rightIcon: 'Music',      rightLabel: 'Plays Songs & Stories 🎵' }
-      ]
-    }
+        pair('p1', 'Camera', 'Camera 📷', 'ScanFace', 'Takes photos and sees faces'),
+        pair('p2', 'Mic', 'Microphone 🎤', 'MessageCircle', 'Hears your voice'),
+        pair('p3', 'Volume2', 'Speaker 🔊', 'Music', 'Plays music and sounds'),
+      ],
+    },
   },
 
-  "zone-2": {
-    label: 'Clean & Organized', color: '#8B5CF6', glow: 'rgba(139,92,246,0.22)',
+  'zone-2': {
     visual: {
-      type: 'sort',
-      title: 'Organize My Study Desk! 🎒',
-      instruction: 'Both kids and computers work best when things are neat! Sort these items into the right places.',
-      bins: [
-        { id: 'school', label: 'SCHOOL BAG 🎒', activeBg: '#EFF6FF', borderColor: '#2563EB' },
-        { id: 'toybox', label: 'TOY BOX 🧸',    activeBg: '#FCE7F3', borderColor: '#DB2777' },
-        { id: 'laundry',label: 'LAUNDRY 👕',    activeBg: '#FEF3C7', borderColor: '#D97706' }
-      ],
+      type: 'sort', title: 'Tidy Up My Room! 🎒',
+      instruction: 'Put each thing where it belongs.',
+      hint: 'Where would you look for it tomorrow?',
+      why: 'Putting things in the right place saves time. AI also works better when its information is sorted neatly.',
+      bins: [bin('school', 'SCHOOL BAG 🎒', '#EFF6FF', '#2563EB'), bin('toybox', 'TOY BOX 🧸', '#FCE7F3', '#DB2777'), bin('laundry', 'LAUNDRY 👕', '#FEF3C7', '#D97706')],
       items: [
-        { id: 'b1', icon: 'BookOpen', label: 'Math Book',    type: 'school',  color: '#DBEAFE', iconColor: '#2563EB' },
-        { id: 'b2', icon: 'Pen',      label: 'Pencil Box',   type: 'school',  color: '#BFDBFE', iconColor: '#1D4ED8' },
-        { id: 't1', icon: 'Gamepad2', label: 'Toy Car',      type: 'toybox',  color: '#FCE7F3', iconColor: '#DB2777' },
-        { id: 't2', icon: 'Puzzle',   label: 'Lego Blocks',  type: 'toybox',  color: '#FBCFE8', iconColor: '#BE185D' },
-        { id: 'c1', icon: 'Shirt',    label: 'Dirty Shirt',  type: 'laundry', color: '#FEF3C7', iconColor: '#D97706' },
-        { id: 'c2', icon: 'Footprints',label: 'Muddy Socks', type: 'laundry', color: '#FDE68A', iconColor: '#B45309' }
-      ]
+        it('b1', 'BookOpen', 'Math book', 'school', 'blue'), it('b2', 'Pen', 'Pencil case', 'school', 'blue'),
+        it('t1', 'Gamepad2', 'Toy car', 'toybox', 'pink'), it('t2', 'Puzzle', 'Building blocks', 'toybox', 'pink'),
+        it('c1', 'Shirt', 'Dirty shirt', 'laundry', 'amber'), it('c2', 'Footprints', 'Muddy socks', 'laundry', 'amber'),
+      ],
     },
     logic: {
-      type: 'find',
-      title: 'Clean Up the School Bag! 🔍',
-      instruction: 'Oh no! Someone put 2 kitchen items inside your school backpack! Tap the 2 wrong items to take them out.',
-      hint: 'Find and tap the Frying Pan and the Soup Spoon!',
+      type: 'find', title: 'Oops! Wrong Things in My Bag 🔍',
+      instruction: 'Two things in this school bag do not belong at school. Tap them!',
+      hint: 'Think about which room these things belong in.',
+      why: 'Spotting what does not belong is how we clean up information, for kids and for AI.',
+      targetCount: 2,
       grid: [
-        { id: 's1', icon: 'Book',     label: 'Notebook 📓',   color: '#8B5CF6', isTarget: false },
-        { id: 'w1', icon: 'Utensils', label: 'Soup Spoon 🥄', color: '#EF4444', isTarget: true },
-        { id: 's2', icon: 'PenTool',  label: 'Color Pencils', color: '#8B5CF6', isTarget: false },
-        { id: 's3', icon: 'Ruler',    label: 'Ruler 📏',      color: '#8B5CF6', isTarget: false },
-        { id: 'w2', icon: 'Flame',    label: 'Hot Pan 🍳',    color: '#EF4444', isTarget: true },
-        { id: 's4', icon: 'Eraser',   label: 'Eraser',        color: '#8B5CF6', isTarget: false }
+        cell('s1', 'Book', 'Notebook 📓', false, '#7C3AED'), cell('w1', 'Utensils', 'Soup spoon 🥄', true, '#7C3AED'),
+        cell('s2', 'PenTool', 'Color pencils', false, '#7C3AED'), cell('s3', 'Ruler', 'Ruler 📏', false, '#7C3AED'),
+        cell('w2', 'Flame', 'Hot frying pan 🍳', true, '#7C3AED'), cell('s4', 'Eraser', 'Eraser', false, '#7C3AED'),
       ],
-      targetCount: 2
-    }
+    },
   },
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 2: STEP-BY-STEP ROUTINES & PRACTICE
-  // ══════════════════════════════════════════════════════════════════════
+  // ══════════ LEVEL 2: STEP-BY-STEP ROUTINES & PRACTICE ══════════
 
-  "zone-3": {
-    label: 'Morning Routine', color: '#0EA5E9', glow: 'rgba(14,165,233,0.22)',
+  'zone-3': {
     visual: {
-      type: 'select',
-      title: 'Pack a Healthy School Lunchbox 🥪',
-      instruction: 'Before going to school, pick 3 healthy items for your lunchbox so your brain stays sharp all day!',
+      type: 'select', title: 'Pack a Brain-Power Lunchbox 🥪',
+      instruction: 'Pick the 3 foods that give you steady energy for school.',
+      hint: 'Some snacks give a quick rush, then you feel tired.',
+      why: 'Fruit, water and proper food give energy that lasts. Sugary snacks give a quick boost and then a crash.',
+      requiredCount: 3, correctIds: ['sandwich', 'apple', 'water'],
       items: [
-        { id: 'sandwich', icon: 'Sandwich', label: 'Egg Sandwich 🥪' },
-        { id: 'apple',    icon: 'Apple',    label: 'Fresh Apple 🍎' },
-        { id: 'water',    icon: 'Droplets', label: 'Water Bottle 💧' },
-        { id: 'candy',    icon: 'Candy',    label: '10 Sugar Candies 🍬' },
-        { id: 'rock',     icon: 'Mountain', label: 'Garden Rock 🪨' }
+        opt('sandwich', 'Sandwich', 'Egg sandwich 🥪'), opt('apple', 'Apple', 'Fresh apple 🍎'), opt('water', 'Droplets', 'Water bottle 💧'),
+        opt('juice', 'CupSoda', 'Sweet fizzy drink 🥤'), opt('candy', 'Candy', 'Bag of candy 🍬'), opt('chips', 'Cookie', 'Big pack of chips 🍟'),
       ],
-      requiredCount: 3,
-      correctIds: ['sandwich', 'apple', 'water']
     },
     logic: {
-      type: 'order',
-      title: 'Morning Routine Order 🧩',
-      instruction: 'Put your morning routine steps in the right order from 1 to 4! (You can’t put on shoes before socks!)',
-      hint: '1. Wake Up ➔ 2. Brush Teeth ➔ 3. Eat Breakfast ➔ 4. Go to School',
+      type: 'order', title: 'My Morning Algorithm ⏰',
+      instruction: 'An algorithm is steps in the right order. Put your morning in order!',
+      hint: 'What has to happen before the next step can start?',
+      why: 'A list of steps in the right order is called an algorithm. Computers follow algorithms all day long.',
       targetOrder: ['wake', 'brush', 'eat', 'school'],
       blocks: [
-        { id: 'eat',    icon: 'Apple',         label: '3. Breakfast',   color: '#D97706', bg: '#FDE68A' },
-        { id: 'wake',   icon: 'Sun',           label: '1. Wake Up',     color: '#0EA5E9', bg: '#BAE6FD' },
-        { id: 'school', icon: 'GraduationCap', label: '4. Go School',   color: '#16A34A', bg: '#BBF7D0' },
-        { id: 'brush',  icon: 'Sparkles',      label: '2. Brush Teeth', color: '#8B5CF6', bg: '#DDD6FE' }
-      ]
-    }
+        blk('eat', 'Apple', 'Eat breakfast', 'amber'), blk('school', 'GraduationCap', 'Go to school', 'green'),
+        blk('wake', 'Sun', 'Wake up', 'sky'), blk('brush', 'Sparkles', 'Brush teeth', 'purple'),
+      ],
+    },
   },
 
-  "zone-4": {
-    label: 'Practice Makes Perfect', color: '#EC4899', glow: 'rgba(236,72,153,0.22)',
+  'zone-4': {
     visual: {
-      type: 'draw',
-      title: 'Practice Drawing Shapes with AI 🎨',
-      instruction: 'Just like you practice handwriting, AI practices recognizing shapes! Draw the requested shape clearly below.',
-      targetDrawings: [
-        { id: 'circle', name: 'Circle', emoji: '⭕' },
-        { id: 'box', name: 'Box', emoji: '⬛' }
-      ]
+      type: 'draw', title: 'Train the AI by Practising ✏️',
+      instruction: 'Draw the shape. The AI will guess what it is. Every try is practice!',
+      hint: 'Draw big and clear. If the AI is wrong, try again.',
+      why: 'AI gets better with practice too. The more examples it sees, the better its guesses.',
+      targetDrawings: [{ id: 'circle', name: 'Circle', emoji: '⭕' }, { id: 'box', name: 'Box', emoji: '⬛' }],
     },
     logic: {
-      type: 'slider',
-      title: 'Daily Practice Power Bar 🎯',
-      instruction: 'Slide the practice bar up to 80% effort to see how daily practice turns you into a master!',
-      hint: 'Slide the bar up to 80% practice power.',
-      min: 0, max: 100, target: 80, unit: '% skill power', step: 5
-    }
+      type: 'select', title: 'Getting Better at Hard Things 💪',
+      instruction: 'You keep getting a drawing wrong. What helps the most?',
+      hint: 'Think about how you learned to ride a bike.',
+      why: 'Mistakes are how we learn. Small practice every day beats one huge try. AI learns the same way.',
+      requiredCount: 1, correctIds: ['daily'],
+      items: [
+        opt('daily', 'RefreshCw', 'Practise a little every day and learn from mistakes'),
+        opt('once', 'Clock', 'Try once for a long time, then never again'),
+        opt('quit', 'Frown', 'Stop, because it is too hard'),
+        opt('watch', 'Eye', 'Only watch others do it'),
+      ],
+    },
   },
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 3: SMART CAMERAS & KIND COMMUNICATION
-  // ══════════════════════════════════════════════════════════════════════
+  // ══════════ LEVEL 3: SMART CAMERAS & KIND COMMUNICATION ══════════
 
-  "zone-5": {
-    label: 'Observation Skills', color: '#10B981', glow: 'rgba(16,185,129,0.22)',
+  'zone-5': {
     visual: {
-      type: 'find',
-      title: 'Find My Lost School Things! 🔍',
-      instruction: 'You are late for class! Use your sharp eyes (like Computer Vision) to find the 2 School Items hiding in the living room.',
-      hint: 'Tap the Eyeglasses and the Homework Book!',
+      type: 'find', title: 'Find My Homework Things! 🔍',
+      instruction: 'You are late! Find the 2 things you need for homework.',
+      hint: 'Look carefully. Some things are for relaxing, not for homework.',
+      why: 'Looking carefully is a skill. A computer camera does the same: it finds things inside pictures.',
+      targetCount: 2,
       grid: [
-        { id: 'tv',      icon: 'Tv',       label: 'Television',    color: '#6B7280', isTarget: false },
-        { id: 'glasses', icon: 'Glasses',  label: 'My Glasses 👓', color: '#10B981', isTarget: true },
-        { id: 'lamp',    icon: 'Lamp',     label: 'Table Lamp',    color: '#6B7280', isTarget: false },
-        { id: 'book',    icon: 'BookOpen', label: 'Homework 📘',   color: '#10B981', isTarget: true },
-        { id: 'sofa',    icon: 'Armchair', label: 'Sofa Couch',    color: '#6B7280', isTarget: false },
-        { id: 'cup',     icon: 'Coffee',   label: 'Tea Cup',       color: '#6B7280', isTarget: false }
+        cell('tv', 'Tv', 'Television', false, '#0F766E'), cell('book', 'BookOpen', 'Homework book 📘', true, '#0F766E'),
+        cell('lamp', 'Lamp', 'Table lamp', false, '#0F766E'), cell('case', 'PenTool', 'Pencil case ✏️', true, '#0F766E'),
+        cell('sofa', 'Armchair', 'Sofa', false, '#0F766E'), cell('cup', 'Coffee', 'Tea cup', false, '#0F766E'),
       ],
-      targetCount: 2
     },
     logic: {
-      type: 'slider',
-      title: 'Clean the Blurry Camera Lens 📷',
-      instruction: 'A dirty camera lens cannot read your homework! Slide the cleaner to 100% crystal clarity.',
-      hint: 'Slide all the way to 100% clarity.',
-      min: 0, max: 100, target: 100, unit: '% clear lens', step: 10
-    }
-  },
-
-  "zone-6": {
-    label: 'Kind Words Online', color: '#06B6D4', glow: 'rgba(6,182,212,0.22)',
-    visual: {
-      type: 'sort',
-      title: 'Kind Words vs. Hurtful Words 💬',
-      instruction: 'Words have power in real life and online chats! Sort these messages into KIND & POLITE 😊 or HURTFUL & RUDE 🚫.',
-      bins: [
-        { id: 'happy', label: 'KIND & POLITE 😊', activeBg: '#DCFCE7', borderColor: '#16A34A' },
-        { id: 'sad',   label: 'HURTFUL / RUDE 🚫', activeBg: '#FEE2E2', borderColor: '#DC2626' }
-      ],
-      items: [
-        { id: 'p1', icon: 'Heart',        label: 'Great try, friend! ❤️', type: 'happy', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'p2', icon: 'ThumbsDown',   label: 'You are so bad at this!',type: 'sad',   color: '#FEE2E2', iconColor: '#DC2626' },
-        { id: 'p3', icon: 'Smile',        label: 'Thank you for helping!', type: 'happy', color: '#D1FAE5', iconColor: '#059669' },
-        { id: 'p4', icon: 'Angry',        label: 'Go away, nobody likes u',type: 'sad',   color: '#FECACA', iconColor: '#B91C1C' }
-      ]
-    },
-    logic: {
-      type: 'select',
-      title: 'Choose the Best Reply 🤝',
-      instruction: 'Your classmate drops their pencil box on the floor. What is the best real-world response?',
-      hint: 'Pick the helpful and kind action!',
-      items: [
-        { id: 'laugh',  icon: 'Frown', label: 'Laugh at them and walk away' },
-        { id: 'help',   icon: 'Heart', label: 'Help them pick up the pencils with a smile 😊' },
-        { id: 'ignore', icon: 'EyeOff',label: 'Pretend you did not see it' }
-      ],
-      requiredCount: 1,
-      correctIds: ['help']
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 4: SMART HOMEWORK HELPER & SCREEN-TIME BALANCE
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-7": {
-    label: 'AI Study Buddy', color: '#F59E0B', glow: 'rgba(245,158,11,0.22)',
-    visual: {
-      type: 'draw',
-      title: 'Creative Brain Sketchpad 🎨',
-      instruction: 'Warm up your creative brain! Draw the requested shape on the digital sketchpad.',
-      targetDrawings: [
-        { id: 'circle', name: 'Circle', emoji: '⭕' },
-        { id: 'box', name: 'Box', emoji: '⬛' }
-      ]
-    },
-    logic: {
-      type: 'order',
-      title: 'How to Ask a Smart Question 🧩',
-      instruction: 'Build a smart study prompt for your AI Tutor so it helps you learn step-by-step!',
-      hint: '1. Explain plants ➔ 2. For a 10-year-old ➔ 3. With a fun quiz!',
-      targetOrder: ['topic', 'level', 'quiz'],
-      blocks: [
-        { id: 'quiz',  icon: 'HelpCircle', label: '3. Give Me a Quiz', color: '#16A34A', bg: '#BBF7D0' },
-        { id: 'topic', icon: 'Sprout',     label: '1. Explain Plants', color: '#D97706', bg: '#FDE68A' },
-        { id: 'level', icon: 'Smile',      label: '2. In Simple Words',color: '#2563EB', bg: '#BFDBFE' }
-      ]
-    }
-  },
-
-  "zone-8": {
-    label: 'Screen-Time Balance', color: '#EF4444', glow: 'rgba(239,68,68,0.22)',
-    visual: {
-      type: 'sort',
-      title: 'Healthy Habits vs. Bad Screen Habits ⚖️',
-      instruction: 'Tablets and games are fun, but too much screen time hurts our eyes and sleep! Sort these habits.',
-      bins: [
-        { id: 'good', label: 'HEALTHY HABIT ✅', activeBg: '#DCFCE7', borderColor: '#16A34A' },
-        { id: 'bad',  label: 'UNHEALTHY HABIT ❌', activeBg: '#FEE2E2', borderColor: '#DC2626' }
-      ],
-      items: [
-        { id: 'play',  icon: 'Bike',       label: 'Playing Outside ⚽',      type: 'good', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'night', icon: 'Smartphone', label: 'Phone at 1 AM in Bed 📱', type: 'bad',  color: '#FEE2E2', iconColor: '#DC2626' },
-        { id: 'read',  icon: 'BookOpen',   label: 'Reading Before Sleep 📖', type: 'good', color: '#D1FAE5', iconColor: '#059669' },
-        { id: 'copy',  icon: 'Copy',       label: 'Copying Homework from AI',type: 'bad',  color: '#FECACA', iconColor: '#B91C1C' }
-      ]
-    },
-    logic: {
-      type: 'slider',
-      title: 'Indoor Tech vs. Outdoor Play Balancer ⚖️',
-      instruction: 'Set the daily life balance slider to exactly 50% so you get equal time for learning on tech and playing outdoors!',
-      hint: 'Slide the bar right to the middle at 50% balance!',
-      min: 0, max: 100, target: 50, exactTarget: true, unit: '% healthy balance', step: 10
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 5: ROAD SAFETY & HEALTHY BODY CARE
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-9": {
-    label: 'Road & Street Safety', color: '#6366F1', glow: 'rgba(99,102,241,0.22)',
-    visual: {
-      type: 'find',
-      title: 'Spot the Safe Road Rules! 🚦',
-      instruction: 'Before crossing the street or riding a bike, tap the 2 Safety Items every kid must look for!',
-      hint: 'Tap the Zebra Crossing Sign and the Bike Helmet!',
-      grid: [
-        { id: 's1', icon: 'ShieldCheck', label: 'Bike Helmet 🪖',   color: '#10B981', isTarget: true },
-        { id: 'd1', icon: 'Smartphone',  label: 'Texting & Walking',color: '#6B7280', isTarget: false },
-        { id: 's2', icon: 'Footprints',  label: 'Zebra Crossing 🚸',color: '#10B981', isTarget: true },
-        { id: 'd2', icon: 'Headphones',  label: 'Loud Headphones',  color: '#6B7280', isTarget: false }
-      ],
-      targetCount: 2
-    },
-    logic: {
-      type: 'condition',
-      title: 'Traffic Light Rules 🚦',
-      instruction: 'Connect each traffic signal color to the right action on the street!',
-      hint: 'Red Light ➔ Stop & Wait · Yellow Light ➔ Slow Down · Green Walk Sign ➔ Look Both Ways & Cross',
-      rules: [
-        { id: 'r1', ifLabel: 'IF Red Light 🔴',       ifIcon: 'OctagonAlert', thenLabel: 'Stop & Wait on Sidewalk 🛑', thenIcon: 'Hand' },
-        { id: 'r2', ifLabel: 'IF Green Walk Sign 🟢', ifIcon: 'Footprints',   thenLabel: 'Look Both Ways & Cross 👀',  thenIcon: 'CheckCircle2' }
-      ]
-    }
-  },
-
-  "zone-10": {
-    label: 'Body & First-Aid', color: '#14B8A6', glow: 'rgba(20,184,166,0.22)',
-    visual: {
-      type: 'find',
-      title: 'First-Aid Kit Finder 🩹',
-      instruction: 'Your friend scraped their knee while playing football! Tap the 2 First-Aid items to clean and cover the cut.',
-      hint: 'Tap the Clean Bandage and the Antiseptic Wash!',
-      grid: [
-        { id: 'f1', icon: 'HeartPulse', label: 'Band-Aid Plaster 🩹', color: '#EF4444', isTarget: true },
-        { id: 'x1', icon: 'Gamepad2',   label: 'Video Game',          color: '#6B7280', isTarget: false },
-        { id: 'f2', icon: 'Droplets',   label: 'Clean Water Wash 💧', color: '#14B8A6', isTarget: true },
-        { id: 'x2', icon: 'Pizza',      label: 'Spicy Pizza',         color: '#6B7280', isTarget: false }
-      ],
-      targetCount: 2
-    },
-    logic: {
-      type: 'sort',
-      title: 'Everyday Energy Food vs. Sometimes Treats 🥦🍩',
-      instruction: 'Sort the foods! Which foods give your body strong daily energy vs. sugary treats you should only eat sometimes?',
-      bins: [
-        { id: 'healthy', label: 'DAILY SUPERFOOD 🥦', activeBg: '#DCFCE7', borderColor: '#16A34A' },
-        { id: 'junk',    label: 'SOMETIMES TREAT 🍩', activeBg: '#FEE2E2', borderColor: '#DC2626' }
-      ],
-      items: [
-        { id: 'f1', icon: 'Apple',   label: 'Fruits & Milk 🍎',    type: 'healthy', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'f2', icon: 'Carrot',  label: 'Fresh Veggies 🥕',    type: 'healthy', color: '#D1FAE5', iconColor: '#059669' },
-        { id: 'j1', icon: 'Flame',   label: 'Deep Fried Chips 🍟', type: 'junk',    color: '#FEE2E2', iconColor: '#DC2626' },
-        { id: 'j2', icon: 'CupSoda', label: 'Sugary Fizzy Soda 🥤',type: 'junk',    color: '#FECACA', iconColor: '#B91C1C' }
-      ]
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 6: TIME MANAGEMENT & TEAMWORK
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-11": {
-    label: 'Balance My Day', color: '#3B82F6', glow: 'rgba(59,130,246,0.22)',
-    visual: {
-      type: 'select',
-      title: 'Save My School Project Safely! 💾',
-      instruction: 'You worked hard on a school drawing and story! Pick the 3 safe ways to make sure you never lose your work.',
-      items: [
-        { id: 'cloud',  icon: 'Cloud',       label: 'Save to Cloud Drive ☁️' },
-        { id: 'folder', icon: 'FolderCheck', label: 'Put in School Folder 📁' },
-        { id: 'backup', icon: 'Save',        label: 'Click the Save Button 💾' },
-        { id: 'trash',  icon: 'Trash2',      label: 'Throw in Trash Bin 🗑️' }
-      ],
-      requiredCount: 3,
-      correctIds: ['cloud', 'folder', 'backup']
-    },
-    logic: {
-      type: 'sort',
-      title: 'Balance Your Afternoon Time! ⚖️',
-      instruction: 'A happy kid has a balanced day! Put exactly 2 Activity Blocks into STUDY 📚, PLAY ⚽, and REST 😴.',
-      hint: 'Put 2 blocks in Study, 2 in Play, and 2 in Rest!',
-      equalDistribution: true,
-      bins: [
-        { id: 'study', label: 'STUDY TIME 📚', activeBg: '#DBEAFE', borderColor: '#2563EB' },
-        { id: 'play',  label: 'PLAY TIME ⚽',  activeBg: '#DCFCE7', borderColor: '#16A34A' },
-        { id: 'rest',  label: 'FAMILY & REST 😴', activeBg: '#FEF9C3', borderColor: '#CA8A04' }
-      ],
-      items: [
-        { id: 'b1', icon: 'Clock', label: 'Hour 1', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'b2', icon: 'Clock', label: 'Hour 2', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'b3', icon: 'Clock', label: 'Hour 3', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'b4', icon: 'Clock', label: 'Hour 4', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'b5', icon: 'Clock', label: 'Hour 5', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' },
-        { id: 'b6', icon: 'Clock', label: 'Hour 6', type: 'any', color: '#E0E7FF', iconColor: '#4F46E5' }
-      ]
-    }
-  },
-
-  "zone-12": {
-    label: 'Human Superpowers', color: '#8B5CF6', glow: 'rgba(139,92,246,0.22)',
-    visual: {
-      type: 'sort',
-      title: 'What Makes YOU Special vs. Computers 🌟',
-      instruction: 'Never forget that YOU are smarter than any machine in feelings and creativity! Sort the talents.',
-      bins: [
-        { id: 'human', label: 'MY HUMAN SUPERPOWER ❤️', activeBg: '#F5F3FF', borderColor: '#7C3AED' },
-        { id: 'robot', label: 'COMPUTER HELPER 🤖',     activeBg: '#EFF6FF', borderColor: '#2563EB' }
-      ],
-      items: [
-        { id: 'h1', icon: 'Heart',      label: 'Caring for Friends ❤️', type: 'human', color: '#F5F3FF', iconColor: '#7C3AED' },
-        { id: 'h2', icon: 'Sparkles',   label: 'Real Imagination 🎨',   type: 'human', color: '#EDE9FE', iconColor: '#6D28D9' },
-        { id: 'r1', icon: 'Calculator', label: 'Fast Math Sums ➕',      type: 'robot', color: '#EFF6FF', iconColor: '#2563EB' },
-        { id: 'r2', icon: 'Search',     label: 'Searching Dictionaries',type: 'robot', color: '#DBEAFE', iconColor: '#1D4ED8' }
-      ]
-    },
-    logic: {
-      type: 'match',
-      title: 'Where Should I Look It Up? 📚',
-      instruction: 'Match each everyday question to the most reliable source of truth!',
-      hint: 'Word meaning ➔ Dictionary · Planet facts ➔ Science Book · Toothache ➔ Real Doctor',
+      type: 'match', title: 'What Can a Smart Camera Do? 📷',
+      instruction: 'Match what the camera sees to how it can help.',
+      hint: 'Think about who or what is in each picture.',
+      why: 'Computer vision lets machines understand pictures. They still need lots of examples to learn.',
       pairs: [
-        { id: 'p1', leftIcon: 'HelpCircle', leftLabel: 'What does a word mean? 📖', rightIcon: 'BookOpen',     rightLabel: 'Dictionary 📕' },
-        { id: 'p2', leftIcon: 'HelpCircle', leftLabel: 'How big is Planet Jupiter? 🪐', rightIcon: 'FlaskConical', rightLabel: 'Science Encyclopedia 🔬' },
-        { id: 'p3', leftIcon: 'HelpCircle', leftLabel: 'My tooth really hurts! 🦷', rightIcon: 'Stethoscope',  rightLabel: 'Real Dentist / Doctor 👩‍⚕️' }
-      ]
-    }
+        pair('p1', 'Sprout', 'A plant in the park 🌿', 'Search', 'App tells you its name'),
+        pair('p2', 'Globe', 'A sign in another language 🪧', 'MessageCircle', 'App translates the words'),
+        pair('p3', 'ScanFace', 'Your face 🙂', 'Lock', 'Phone unlocks for you'),
+      ],
+    },
   },
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 7: HOW MYGADGETS WORK & NAVIGATION
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-13": {
-    label: 'Inside My Tablet', color: '#0EA5E9', glow: 'rgba(14,165,233,0.22)',
+  'zone-6': {
     visual: {
-      type: 'sort',
-      title: 'Apps (Software) vs. Parts You Can Touch (Hardware) 💻',
-      instruction: 'Parts you can touch with your hands are HARDWARE. Apps and games inside the screen are SOFTWARE!',
-      bins: [
-        { id: 'software', label: 'APPS (SOFTWARE) 📱', activeBg: '#DBEAFE', borderColor: '#2563EB' },
-        { id: 'hardware', label: 'PARTS (HARDWARE) ⌨️', activeBg: '#F3F4F6', borderColor: '#6B7280' }
-      ],
+      type: 'sort', title: 'Kind or Unkind Messages? 💬',
+      instruction: 'Words online can make people happy or sad. Sort these messages.',
+      hint: 'How would you feel if someone sent it to you?',
+      why: 'Words stay online for a long time. Kind words help people feel safe and included.',
+      bins: BINS_GOOD_BAD('KIND 😊', 'UNKIND 🚫'),
       items: [
-        { id: 's1', icon: 'Gamepad2',   label: 'Drawing Game App', type: 'software', color: '#DBEAFE', iconColor: '#2563EB' },
-        { id: 's2', icon: 'Globe',      label: 'Web Browser App',  type: 'software', color: '#BFDBFE', iconColor: '#1D4ED8' },
-        { id: 'h1', icon: 'Monitor',    label: 'Touch Screen',     type: 'hardware', color: '#F3F4F6', iconColor: '#4B5563' },
-        { id: 'h2', icon: 'Headphones', label: 'Headphones 🎧',    type: 'hardware', color: '#E5E7EB', iconColor: '#6B7280' }
-      ]
+        it('k1', 'Heart', 'Nice try, you can do it!', 'good', 'good'), it('u1', 'ThumbsDown', 'You are so bad at this', 'bad', 'bad'),
+        it('k2', 'Smile', 'Can I play too?', 'good', 'good'), it('u2', 'Angry', 'Nobody wants you here', 'bad', 'bad'),
+        it('k3', 'Sparkles', 'Thanks for helping me!', 'good', 'good'), it('u3', 'Frown', 'Send this mean joke to everyone', 'bad', 'bad'),
+      ],
     },
     logic: {
-      type: 'order',
-      title: 'Troubleshooting: Why Won’t It Turn On? ⚡',
-      instruction: 'Put the steps in order to start up a tablet that has a low battery!',
-      hint: '1. Plug Charger ➔ 2. Battery Charges ➔ 3. Press Power Button ➔ 4. Open Study App!',
-      targetOrder: ['plug', 'charge', 'power', 'app'],
-      blocks: [
-        { id: 'power',  icon: 'Power',       label: '3. Press Power',  color: '#0EA5E9', bg: '#BAE6FD' },
-        { id: 'plug',   icon: 'Zap',         label: '1. Plug Charger', color: '#D97706', bg: '#FDE68A' },
-        { id: 'app',    icon: 'BookOpen',    label: '4. Open App',     color: '#8B5CF6', bg: '#DDD6FE' },
-        { id: 'charge', icon: 'BatteryFull', label: '2. Charge Up',    color: '#16A34A', bg: '#BBF7D0' }
-      ]
-    }
+      type: 'select', title: 'A Mean Comment in the Group Chat 🤝',
+      instruction: 'Someone writes a mean comment about your classmate. What is the best thing to do?',
+      hint: 'Think about helping the classmate AND getting help.',
+      why: 'You do not have to fight back. Being kind to the person and telling a trusted grown-up is brave.',
+      requiredCount: 1, correctIds: ['kind'],
+      items: [
+        opt('join', 'Angry', 'Join in so nobody laughs at me'),
+        opt('ignore', 'EyeOff', 'Say nothing and look away'),
+        opt('kind', 'Heart', 'Send my classmate a kind message and tell a trusted grown-up'),
+        opt('meaner', 'ThumbsDown', 'Write an even meaner reply'),
+      ],
+    },
   },
 
-  "zone-14": {
-    label: 'Maps & Directions', color: '#EC4899', glow: 'rgba(236,72,153,0.22)',
+  // ══════════ LEVEL 4: AI HELPER & SCREEN-TIME BALANCE ══════════
+
+  'zone-7': {
     visual: {
-      type: 'find',
-      title: 'Neighborhood Map Landmarks 🗺️',
-      instruction: 'When walking in your neighborhood, always know your landmarks! Tap the 2 Helpful Community Places (School & Hospital).',
-      hint: 'Tap the School Building and the Hospital Cross!',
+      type: 'sort', title: 'Learning or Copying? 📚',
+      instruction: 'Some ways of using AI help your brain grow. Others do the work for you. Sort them!',
+      hint: 'Who does the thinking: you or the AI?',
+      why: 'AI is great for explaining and quizzing you. If it does all the thinking, your brain does not grow.',
+      bins: [bin('learn', 'I LEARN 🧠', '#DCFCE7', '#16A34A'), bin('copy', 'AI DOES IT FOR ME 🚫', '#FEE2E2', '#DC2626')],
+      items: [
+        it('a1', 'HelpCircle', 'Ask AI to explain a topic', 'learn', 'good'), it('a2', 'Lightbulb', 'Ask AI for a hint', 'learn', 'good'),
+        it('a3', 'CheckCircle2', 'Try first, then check my answer', 'learn', 'good'), it('b1', 'Copy', 'Copy the answer without reading', 'copy', 'bad'),
+        it('b2', 'FileText', 'Hand in a story AI wrote', 'copy', 'bad'), it('b3', 'Bot', 'Ask AI to do the whole homework', 'copy', 'bad'),
+      ],
+    },
+    logic: {
+      type: 'select', title: 'Ask a Smart Question 💡',
+      instruction: 'You do not understand fractions. Which question to your AI tutor will help you learn the most?',
+      hint: 'A good question says what you need and how you want to learn.',
+      why: 'A clear question gets a better answer. Asking AI to teach you beats asking it to do your work.',
+      requiredCount: 1, correctIds: ['good'],
+      items: [
+        opt('do', 'Bot', 'Do my fractions homework'),
+        opt('good', 'Sparkles', 'Explain fractions with pizza slices, then give me 2 practice questions'),
+        opt('word', 'HelpCircle', 'Fractions'),
+        opt('write', 'FileText', 'Write 200 words about fractions for me'),
+      ],
+    },
+  },
+
+  'zone-8': {
+    visual: {
+      type: 'sort', title: 'Healthy or Unhealthy Screen Habits ⚖️',
+      instruction: 'Screens are fun, but balance matters. Sort these habits.',
+      hint: 'Think about your eyes, your sleep and your friends.',
+      why: 'Screens are fine in a balanced day. Too much, or too late at night, hurts sleep and eyes.',
+      bins: BINS_GOOD_BAD('HEALTHY ✅', 'UNHEALTHY ❌'),
+      items: [
+        it('g1', 'Bike', 'Playing outside after screen time', 'good', 'good'), it('b1', 'Smartphone', 'Phone in bed at 1 AM', 'bad', 'bad'),
+        it('g2', 'BookOpen', 'Reading before sleep', 'good', 'good'), it('b2', 'Tv', 'Watching without a break for hours', 'bad', 'bad'),
+        it('g3', 'Clock', 'Using a timer for game time', 'good', 'good'), it('b3', 'Gamepad2', 'Skipping dinner to keep playing', 'bad', 'bad'),
+      ],
+    },
+    logic: {
+      type: 'select', title: 'Rest Your Eyes 👀',
+      instruction: 'Eyes get tired when you look at a screen. When should you rest them?',
+      hint: 'Rest before your eyes start to hurt.',
+      why: 'Eye doctors suggest the 20-20-20 rule: every 20 minutes, look at something far away for 20 seconds.',
+      requiredCount: 1, correctIds: ['often'],
+      items: [
+        opt('often', 'Eye', 'Often: every 20 minutes, look far away for a moment'),
+        opt('hurt', 'Frown', 'Only when my eyes hurt a lot'),
+        opt('never', 'Smartphone', 'Never. Eyes do not get tired'),
+        opt('bed', 'Moon', 'Once a day, before bed'),
+      ],
+    },
+  },
+
+  // ══════════ LEVEL 5: ROAD SAFETY & HEALTHY BODY ══════════
+
+  'zone-9': {
+    visual: {
+      type: 'find', title: 'Stay Safe Near the Road 🚦',
+      instruction: 'Find the 2 things that keep you safe near roads.',
+      hint: 'Look for things that protect you or show a safe place to cross.',
+      why: 'A helmet protects your head, and a zebra crossing is the safest place to cross.',
+      targetCount: 2,
       grid: [
-        { id: 'l1', icon: 'GraduationCap', label: 'My School 🏫',    color: '#10B981', isTarget: true },
-        { id: 'x1', icon: 'Cloud',         label: 'Moving Cloud ☁️', color: '#6B7280', isTarget: false },
-        { id: 'l2', icon: 'HeartPulse',    label: 'Hospital 🏥',     color: '#EF4444', isTarget: true },
-        { id: 'x2', icon: 'Bird',          label: 'Flying Bird 🐦',  color: '#6B7280', isTarget: false }
+        cell('helmet', 'ShieldCheck', 'Bike helmet 🪖', true, '#4F46E5'), cell('text', 'Smartphone', 'Texting while walking', false, '#4F46E5'),
+        cell('zebra', 'Footprints', 'Zebra crossing 🚸', true, '#4F46E5'), cell('phones', 'Headphones', 'Loud headphones', false, '#4F46E5'),
+        cell('run', 'Zap', 'Running between parked cars', false, '#4F46E5'), cell('hood', 'EyeOff', 'Hood pulled over eyes', false, '#4F46E5'),
       ],
-      targetCount: 2
     },
     logic: {
-      type: 'select',
-      title: 'Pick the Safest Walk Home 🛣️',
-      instruction: 'Which path is the safest way to walk home from the park with your sibling?',
-      items: [
-        { id: 'route_a', icon: 'Moon',         label: 'Path A: Dark, empty alley behind buildings' },
-        { id: 'route_b', icon: 'CheckCircle2', label: 'Path B: Well-lit main sidewalk with families 🚶‍♂️' },
-        { id: 'route_c', icon: 'Construction', label: 'Path C: Climbing through a construction site 🚧' }
-      ],
-      requiredCount: 1,
-      correctIds: ['route_b']
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 8: CURIOSITY, FACT-CHECKING & CRITICAL THINKING
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-15": {
-    label: 'Fact vs. Rumor', color: '#10B981', glow: 'rgba(16,185,129,0.22)',
-    visual: {
-      type: 'draw',
-      title: 'Draw a Telescope Lens 🔭',
-      instruction: 'Scientists test ideas by observing! Draw the requested shape to calibrate our Fact-Finder Lens.',
-      targetDrawings: [
-        { id: 'circle', name: 'Circle', emoji: '⭕' },
-        { id: 'box', name: 'Box', emoji: '⬛' }
-      ]
-    },
-    logic: {
-      type: 'condition',
-      title: 'Fact-Checker Brain Rules 🧠',
-      instruction: 'Connect each type of message you see online to the smartest action!',
-      hint: 'Proven Science Fact ➔ Learn It · Crazy Internet Rumor ➔ Fact-Check It First',
+      type: 'condition', title: 'What Do I Do? 🚦',
+      instruction: 'Connect each street situation to the safe action.',
+      hint: 'Safe means stopping first and looking first.',
+      why: 'Stop, look, listen, and only go when it is safe. Never run after something into the road.',
       rules: [
-        { id: 'r1', ifLabel: 'IF Crazy Unproven Rumor 🛸', ifIcon: 'AlertTriangle', thenLabel: 'Double-Check Before Believing 🔍', thenIcon: 'Search' },
-        { id: 'r2', ifLabel: 'IF Verified School Lesson 📚', ifIcon: 'BookOpen',      thenLabel: 'Learn & Share Safely ✅',          thenIcon: 'CheckCircle2' }
-      ]
-    }
-  },
-
-  "zone-16": {
-    label: 'Smart Researcher', color: '#06B6D4', glow: 'rgba(6,182,212,0.22)',
-    visual: {
-      type: 'select',
-      title: 'Create Your Honour Roll Badge 🏆',
-      instruction: 'You are halfway through EDU AI-QUEST! Pick any 3 cool stickers to design your Critical Thinker Badge!',
-      items: [
-        { id: 's1', icon: 'Rocket',   label: 'Future Innovator 🚀' },
-        { id: 's2', icon: 'Globe',    label: 'Global Citizen 🌍' },
-        { id: 's3', icon: 'Brain',    label: 'Smart Thinker 🧠' },
-        { id: 's4', icon: 'Shield',   label: 'Safety Hero 🛡️' },
-        { id: 's5', icon: 'Trophy',   label: 'Gold Star Cup 🏆' },
-        { id: 's6', icon: 'Sparkles', label: 'Creative Artist 🎨' }
+        rule('r1', 'Circle', 'Red light for cars... and for me 🔴', 'Hand', 'Stop and wait on the sidewalk'),
+        rule('r2', 'Footprints', 'Green walking sign 🟢', 'Eye', 'Look both ways, then cross'),
+        rule('r3', 'Circle', 'My ball rolls into the road ⚽', 'Users', 'Do not chase it. Ask a grown-up'),
       ],
-      requiredCount: 3
     },
-    logic: {
-      type: 'order',
-      title: 'How to Do a Great School Project 🔗',
-      instruction: 'Put the 4 steps of doing a school science project in the right order!',
-      hint: '1. Ask a Question ➔ 2. Read True Books ➔ 3. Write in Own Words ➔ 4. Present Proudly!',
-      targetOrder: ['question', 'database', 'write', 'present'],
-      blocks: [
-        { id: 'write',    icon: 'PenTool',     label: '3. Own Words',     color: '#EC4899', bg: '#FBCFE8' },
-        { id: 'question', icon: 'HelpCircle',  label: '1. Ask Question',  color: '#3B82F6', bg: '#93C5FD' },
-        { id: 'present',  icon: 'Award',       label: '4. Share Project', color: '#10B981', bg: '#6EE7B7' },
-        { id: 'database', icon: 'BookOpen',    label: '2. Read Books',    color: '#8B5CF6', bg: '#C4B5FD' }
-      ]
-    }
   },
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 9: TAKING CARE OF OUR HOME & PLANET
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-17": {
-    label: 'Zero-Waste Home', color: '#F59E0B', glow: 'rgba(245,158,11,0.22)',
+  'zone-10': {
     visual: {
-      type: 'sort',
-      title: 'Recycle vs. Compost Bin at Home ♻️🍌',
-      instruction: 'Help keep your home and park clean! Put Plastic & Paper into RECYCLE ♻️, and Fruit Peels into COMPOST 🌱.',
-      bins: [
-        { id: 'recycle', label: 'RECYCLE BIN ♻️', activeBg: '#DBEAFE', borderColor: '#2563EB' },
-        { id: 'compost', label: 'PLANT COMPOST 🌱', activeBg: '#DCFCE7', borderColor: '#16A34A' }
-      ],
-      items: [
-        { id: 'bottle', icon: 'Trash2',   label: 'Plastic Bottle 🧴', type: 'recycle', color: '#DBEAFE', iconColor: '#2563EB' },
-        { id: 'banana', icon: 'Banana',   label: 'Banana Peel 🍌',    type: 'compost', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'paper',  icon: 'FileText', label: 'Old Newspaper 📰',  type: 'recycle', color: '#BFDBFE', iconColor: '#1D4ED8' },
-        { id: 'apple',  icon: 'Apple',    label: 'Apple Core 🍎',     type: 'compost', color: '#D1FAE5', iconColor: '#059669' }
-      ]
-    },
-    logic: {
-      type: 'order',
-      title: 'The 4 Steps of Recycling ♻️',
-      instruction: 'Arrange how an old plastic bottle gets turned into something brand new!',
-      hint: '1. Put in Recycle Bin ➔ 2. Clean & Sort ➔ 3. Melt & Reshape ➔ 4. New Toy or Bottle!',
-      targetOrder: ['bin', 'sort', 'melt', 'new'],
-      blocks: [
-        { id: 'sort', icon: 'ScanSearch', label: '2. Clean & Sort', color: '#D97706', bg: '#FDE68A' },
-        { id: 'bin',  icon: 'Trash2',     label: '1. Recycle Bin',  color: '#2563EB', bg: '#BFDBFE' },
-        { id: 'new',  icon: 'Sparkles',   label: '4. New Item!',    color: '#16A34A', bg: '#BBF7D0' },
-        { id: 'melt', icon: 'RefreshCw',  label: '3. Remold It',    color: '#7C3AED', bg: '#DDD6FE' }
-      ]
-    }
-  },
-
-  "zone-18": {
-    label: 'Energy & Water Saver', color: '#EF4444', glow: 'rgba(239,68,68,0.22)',
-    visual: {
-      type: 'find',
-      title: 'Spot the Energy Wasters at Home! 💡💧',
-      instruction: 'Before leaving the house, tap the 2 things that are wasting water and electricity!',
-      hint: 'Tap the Running Water Tap and the Light Left On in an empty room!',
+      type: 'find', title: 'First-Aid Helper 🩹',
+      instruction: 'Your friend scraped their knee. Find the 2 things that help.',
+      hint: 'First clean it, then cover it.',
+      why: 'Clean the scrape with clean water, cover it with a plaster, and always tell a grown-up.',
+      targetCount: 2,
       grid: [
-        { id: 'g1', icon: 'Sprout',     label: 'Indoor Plant 🪴',   color: '#16A34A', isTarget: false },
-        { id: 'w1', icon: 'Droplets',  label: 'Running Tap! 🚰',   color: '#EF4444', isTarget: true },
-        { id: 'g2', icon: 'Book',      label: 'Closed Book 📕',    color: '#16A34A', isTarget: false },
-        { id: 'g3', icon: 'Armchair',  label: 'Neat Chair 🪑',     color: '#16A34A', isTarget: false },
-        { id: 'w2', icon: 'Lightbulb', label: 'Empty Room Light 💡',color: '#EF4444', isTarget: true },
-        { id: 'g4', icon: 'Clock',     label: 'Wall Clock 🕒',     color: '#16A34A', isTarget: false }
+        cell('plaster', 'HeartPulse', 'Plaster / bandage 🩹', true, '#0F766E'), cell('game', 'Gamepad2', 'Video game', false, '#0F766E'),
+        cell('water', 'Droplets', 'Clean water 💧', true, '#0F766E'), cell('pizza', 'Pizza', 'Pizza slice', false, '#0F766E'),
+        cell('ball', 'Trophy', 'Football', false, '#0F766E'), cell('sweet', 'Candy', 'Sweets', false, '#0F766E'),
       ],
-      targetCount: 2
     },
     logic: {
-      type: 'condition',
-      title: 'Smart Home Saver Rules 🏠',
-      instruction: 'Connect each home situation to the smart energy-saving habit!',
-      hint: 'Room is Empty ➔ Switch Lights Off · Sunny Daytime ➔ Open Curtains for Natural Light',
+      type: 'condition', title: 'Listen to My Body 🩺',
+      instruction: 'Connect each body signal to the best action.',
+      hint: 'Some signals mean: tell an adult now.',
+      why: 'Your body sends signals. Listen to them and tell a trusted grown-up when something feels wrong.',
       rules: [
-        { id: 'r1', ifLabel: 'IF Room is Empty 🚪',    ifIcon: 'DoorOpen', thenLabel: 'Switch Lights & Fan OFF 💡', thenIcon: 'Power' },
-        { id: 'r2', ifLabel: 'IF Bright Sunny Day ☀️', ifIcon: 'Sun',      thenLabel: 'Open Curtains for Sunlight 🪟', thenIcon: 'Sparkles' }
-      ]
-    }
+        rule('r1', 'HeartPulse', 'I feel sick or dizzy 🤒', 'Users', 'Tell a grown-up right away'),
+        rule('r2', 'Sun', 'It is hot and I am thirsty 🥵', 'Droplets', 'Drink water'),
+        rule('r3', 'Moon', 'I keep yawning at night 😴', 'Home', 'Go to bed. Kids need lots of sleep'),
+      ],
+    },
   },
 
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 10: YOUTUBE/GAMING ALGORITHMS & MONEY SMART
-  // ══════════════════════════════════════════════════════════════════════
+  // ══════════ LEVEL 6: TIME MANAGEMENT & TEAMWORK ══════════
 
-  "zone-19": {
-    label: 'How Apps Hook Us', color: '#6366F1', glow: 'rgba(99,102,241,0.22)',
+  'zone-11': {
     visual: {
-      type: 'sort',
-      title: 'Healthy Learning Videos vs. Endless Time-Wasters 📺',
-      instruction: 'Video apps use AI algorithms to keep you watching forever! Sort what is worth your time vs. what wastes your day.',
-      bins: [
-        { id: 'turtle', label: 'BRAIN BUILDER 🧠', activeBg: '#DCFCE7', borderColor: '#16A34A' },
-        { id: 'rocket', label: 'TIME WASTER 🌀',   activeBg: '#FEE2E2', borderColor: '#DC2626' }
-      ],
+      type: 'select', title: 'Never Lose My Project! 💾',
+      instruction: 'You made a great drawing on the computer. Pick the 3 ways to keep it safe.',
+      hint: 'Safe means saved, and saved in more than one place.',
+      why: 'Saving often, and in more than one place, means you never lose your work.',
+      requiredCount: 3, correctIds: ['save', 'folder', 'cloud'],
       items: [
-        { id: 'c1', icon: 'FlaskConical', label: 'Fun Science Experiment 🧪', type: 'turtle', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'q1', icon: 'Repeat',       label: '3 Hours of Silly Shorts 🧟',type: 'rocket', color: '#FEE2E2', iconColor: '#DC2626' },
-        { id: 'c2', icon: 'Paintbrush',   label: 'How to Draw Tutorial 🎨',   type: 'turtle', color: '#D1FAE5', iconColor: '#059669' },
-        { id: 'q2', icon: 'Flame',        label: 'Angry Clickbait Pranks 😡', type: 'rocket', color: '#FECACA', iconColor: '#B91C1C' }
-      ]
+        opt('save', 'Save', 'Click Save often 💾'), opt('folder', 'FolderCheck', 'Put it in my school folder 📁'), opt('cloud', 'Cloud', 'Also back it up online ☁️'),
+        opt('close', 'X', 'Close it without saving'), opt('delete', 'Trash2', 'Delete the file to make space'), opt('guess', 'HelpCircle', 'Hope the computer remembers'),
+      ],
     },
     logic: {
-      type: 'match',
-      title: 'What You Click Is What You Get! 🔄',
-      instruction: 'See how the Recommendation Algorithm works! Match what a kid clicks on to what the app will fill their screen with.',
-      hint: 'Click Space Videos ➔ Get More Space · Click Art ➔ Get More Art · Click Junk ➔ Get More Junk',
+      type: 'sort', title: 'A Balanced Afternoon ⚖️',
+      instruction: 'A good day has time to study, play and rest. Sort the activities.',
+      hint: 'Which activities wake the body? Which calm it down?',
+      why: 'A balanced day keeps your brain and body happy. Planning ahead makes mornings less stressful.',
+      bins: [bin('study', 'STUDY 📚', '#DBEAFE', '#2563EB'), bin('play', 'PLAY ⚽', '#DCFCE7', '#16A34A'), bin('rest', 'REST & FAMILY 😴', '#FEF9C3', '#CA8A04')],
+      items: [
+        it('s1', 'Calculator', 'Math homework', 'study', 'blue'), it('s2', 'BookOpen', 'Reading a book', 'study', 'blue'),
+        it('p1', 'Trophy', 'Football with friends', 'play', 'good'), it('p2', 'Puzzle', 'Building with blocks', 'play', 'good'),
+        it('r1', 'Moon', 'Sleeping early', 'rest', 'amber'), it('r2', 'Heart', 'Dinner with family', 'rest', 'amber'),
+      ],
+    },
+  },
+
+  'zone-12': {
+    visual: {
+      type: 'sort', title: 'Human Superpowers vs. Computer Skills 🌟',
+      instruction: 'People and computers are good at different things. Sort them!',
+      hint: 'Computers are fast. People feel and imagine.',
+      why: 'Computers are fast at maths and searching. Only people care about friends and invent new ideas with feelings.',
+      bins: [bin('human', 'HUMAN SUPERPOWER ❤️', '#F5F3FF', '#7C3AED'), bin('robot', 'COMPUTER SKILL 🤖', '#EFF6FF', '#2563EB')],
+      items: [
+        it('h1', 'Heart', 'Caring about a sad friend', 'human', 'purple'), it('h2', 'Sparkles', 'Dreaming up a brand-new game', 'human', 'purple'),
+        it('h3', 'Smile', 'Being brave and kind', 'human', 'purple'), it('r1', 'Calculator', 'Adding huge numbers fast', 'robot', 'blue'),
+        it('r2', 'Search', 'Searching a million pages in a second', 'robot', 'blue'), it('r3', 'Clock', 'Working without getting tired', 'robot', 'blue'),
+      ],
+    },
+    logic: {
+      type: 'match', title: 'Where Should I Check? 📚',
+      instruction: 'Match each question to the most trustworthy place to find the answer.',
+      hint: 'AI can be wrong. A trusted source or a real expert is safer.',
+      why: 'AI sometimes makes mistakes and sounds sure. For important things, check a trusted book, teacher or expert.',
       pairs: [
-        { id: 'p1', leftIcon: 'Rocket',     leftLabel: 'Watch Space Videos 🚀', rightIcon: 'Globe',      rightLabel: 'Feed Fills with Astronomy 🪐' },
-        { id: 'p2', leftIcon: 'Paintbrush', leftLabel: 'Watch Art & Craft 🎨',  rightIcon: 'Sparkles',   rightLabel: 'Feed Fills with DIY Ideas ✂️' },
-        { id: 'p3', leftIcon: 'Soccer',     leftLabel: 'Watch Football Skills ⚽',rightIcon: 'Trophy',    rightLabel: 'Feed Fills with Sports 🏃' }
-      ]
-    }
+        pair('p1', 'HelpCircle', 'What does a word mean? 📖', 'BookOpen', 'Dictionary'),
+        pair('p2', 'HelpCircle', 'How big is Jupiter? 🪐', 'FlaskConical', 'Science book'),
+        pair('p3', 'HelpCircle', 'My tooth really hurts 🦷', 'Stethoscope', 'A real dentist'),
+        pair('p4', 'HelpCircle', 'Is this strange online claim true? 🤨', 'GraduationCap', 'Ask a teacher and check trusted sources'),
+      ],
+    },
   },
 
-  "zone-20": {
-    label: 'Needs vs. Wants', color: '#14B8A6', glow: 'rgba(20,184,166,0.22)',
+  // ══════════ LEVEL 7: HOW MY GADGETS WORK & SAFETY OUTSIDE ══════════
+
+  'zone-13': {
     visual: {
-      type: 'select',
-      title: 'Smart Pocket Money: Needs vs. Wants 🪙',
-      instruction: 'Ads online always try to make you buy things! Pick the 3 real NEEDS that are important in life.',
+      type: 'sort', title: 'Apps or Parts? 💻',
+      instruction: 'Parts you can touch are HARDWARE. Programs inside are SOFTWARE.',
+      hint: 'Can you hold it in your hand?',
+      why: 'Hardware is the body of a device. Software is the instructions that tell it what to do.',
+      bins: [bin('software', 'SOFTWARE (APPS) 📱', '#DBEAFE', '#2563EB'), bin('hardware', 'HARDWARE (PARTS) ⌨️', '#F3F4F6', '#6B7280')],
       items: [
-        { id: 'food',  icon: 'Apple',         label: 'Healthy Food & Water 🍎' },
-        { id: 'books', icon: 'BookOpen',      label: 'School Books & Shoes 👟' },
-        { id: 'home',  icon: 'Home',          label: 'Safe Warm Home 🏠' },
-        { id: 'skin',  icon: 'Sparkles',      label: '$50 Shiny Game Skin 🎮' },
-        { id: 'toy',   icon: 'ShoppingBag',   label: '10th Plastic Toy 🤖' }
+        it('s1', 'Gamepad2', 'Drawing app', 'software', 'blue'), it('s2', 'Globe', 'Web browser', 'software', 'blue'),
+        it('s3', 'Bot', 'Voice assistant program', 'software', 'blue'), it('h1', 'Monitor', 'Touch screen', 'hardware', 'gray'),
+        it('h2', 'Headphones', 'Headphones', 'hardware', 'gray'), it('h3', 'BatteryFull', 'Battery', 'hardware', 'gray'),
       ],
-      requiredCount: 3,
-      correctIds: ['food', 'books', 'home']
     },
     logic: {
-      type: 'order',
-      title: 'The Smart Saver Habit Loop 🪙',
-      instruction: 'Put the steps of smart money habits in the right order!',
-      hint: '1. Earn/Receive Allowance ➔ 2. Save in Piggy Bank ➔ 3. Share with Others ➔ 4. Buy Something Useful!',
-      targetOrder: ['earn', 'save', 'share', 'buy'],
+      type: 'order', title: 'My Tablet Will Not Turn On ⚡',
+      instruction: 'The battery is empty. Put the steps in the right order.',
+      hint: 'A tablet needs energy before it can start.',
+      why: 'Fixing problems step by step is called troubleshooting. Start with the simplest cause.',
+      targetOrder: ['plug', 'wait', 'power', 'app'],
       blocks: [
-        { id: 'save',  icon: 'Lock',   label: '2. Save First',   color: '#0EA5E9', bg: '#BAE6FD' },
-        { id: 'earn',  icon: 'Award',  label: '1. Get Pocket $', color: '#D97706', bg: '#FDE68A' },
-        { id: 'buy',   icon: 'Book',   label: '4. Useful Goal',  color: '#16A34A', bg: '#BBF7D0' },
-        { id: 'share', icon: 'Heart',  label: '3. Share & Help', color: '#7C3AED', bg: '#DDD6FE' }
-      ]
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 11: ONLINE GAMING SAFETY & CYBER PROTECTION
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-21": {
-    label: 'Game Scam Detector', color: '#3B82F6', glow: 'rgba(59,130,246,0.22)',
-    visual: {
-      type: 'find',
-      title: 'Spot the Fake Game Scams! 🎮🕵️',
-      instruction: 'Scammers hide inside kids’ games and videos! Tap the 2 Fake Scam Traps to block them.',
-      hint: 'Tap the "Free 10,000 Game Coins" link and the "Stranger Asking for Photo"!',
-      grid: [
-        { id: 'r1', icon: 'Gamepad2',      label: 'Playing with School Friend', color: '#3B82F6', isTarget: false },
-        { id: 'f1', icon: 'Gift',          label: 'FREE 10k Coins Link! 🎁',    color: '#EF4444', isTarget: true },
-        { id: 'r2', icon: 'BookOpen',      label: 'Official School Portal',     color: '#3B82F6', isTarget: false },
-        { id: 'f2', icon: 'AlertTriangle', label: 'Stranger Asking Photo 📸',   color: '#EF4444', isTarget: true }
+        blk('power', 'Power', 'Press the power button', 'sky'), blk('app', 'BookOpen', 'Open my study app', 'purple'),
+        blk('plug', 'Zap', 'Plug in the charger', 'amber'), blk('wait', 'Clock', 'Wait a few minutes', 'green'),
       ],
-      targetCount: 2
     },
-    logic: {
-      type: 'condition',
-      title: 'Online Safety Rules 🛡️',
-      instruction: 'Connect each online situation to the smart safety rule!',
-      hint: 'Real-Life School Friend ➔ Safe to Play · Unknown Stranger Asking Secrets ➔ Block & Tell Parents',
-      rules: [
-        { id: 'r1', ifLabel: 'IF Real-Life School Friend 🤝',   ifIcon: 'ShieldCheck', thenLabel: 'Safe to Play Together 🎮',   thenIcon: 'Check' },
-        { id: 'r2', ifLabel: 'IF Stranger Asks Personal Info ⚠️',ifIcon: 'ShieldAlert', thenLabel: 'Block & Tell Parents 🚨',   thenIcon: 'AlertTriangle' }
-      ]
-    }
   },
 
-  "zone-22": {
-    label: 'Password & Privacy', color: '#8B5CF6', glow: 'rgba(139,92,246,0.22)',
+  'zone-14': {
     visual: {
-      type: 'sort',
-      title: 'Public Okay vs. Private Secret 🔐',
-      instruction: 'What is okay to share in a class introduction vs. what must ALWAYS stay a private family secret?',
-      bins: [
-        { id: 'trash', label: 'PRIVATE SECRET 🔒', activeBg: '#FEE2E2', borderColor: '#DC2626' },
-        { id: 'vault', label: 'OKAY TO SHARE 😊',  activeBg: '#DCFCE7', borderColor: '#16A34A' }
-      ],
+      type: 'sort', title: 'Lost in the Mall: Who Can Help? 🧭',
+      instruction: 'You cannot find your family. Sort who is safe to ask and who to stay away from.',
+      hint: 'Safe helpers wear a uniform or work behind a counter.',
+      why: 'Safe helpers are workers in uniform, police, or a parent with children. Never go with someone who offers a ride, treats or a secret.',
+      bins: [bin('safe', 'SAFE TO ASK 🙋', '#DCFCE7', '#16A34A'), bin('unsafe', 'DO NOT GO WITH 🚫', '#FEE2E2', '#DC2626')],
       items: [
-        { id: 'pw1', icon: 'Home',        label: 'Home Address & Phone', type: 'trash', color: '#FEE2E2', iconColor: '#DC2626' },
-        { id: 'pw2', icon: 'Palette',     label: 'My Favorite Color 🎨', type: 'vault', color: '#DCFCE7', iconColor: '#16A34A' },
-        { id: 'pw3', icon: 'KeyRound',    label: 'Account Password 🔑',  type: 'trash', color: '#FECACA', iconColor: '#B91C1C' },
-        { id: 'pw4', icon: 'IceCream',    label: 'Favorite Ice Cream 🍦',type: 'vault', color: '#D1FAE5', iconColor: '#059669' }
-      ]
-    },
-    logic: {
-      type: 'condition',
-      title: 'Two-Step Parent Approval (2FA) 🔐',
-      instruction: 'Set up the safety lock for downloading new apps or games!',
-      hint: 'Kid Clicks Download Alone ➔ Wait · Kid + Parent Permission ➔ Safe to Install!',
-      rules: [
-        { id: 'r1', ifLabel: 'IF Strange App Pop-Up 🦠',        ifIcon: 'AlertTriangle', thenLabel: 'Do Not Download 🛑',          thenIcon: 'Lock' },
-        { id: 'r2', ifLabel: 'IF Parent Checks & Approves 👨‍👩‍👧', ifIcon: 'ShieldCheck',   thenLabel: 'Safe to Install & Play ✅',   thenIcon: 'DoorOpen' }
-      ]
-    }
-  },
-
-  // ══════════════════════════════════════════════════════════════════════
-  // LEVEL 12: CARING FOR PLANTS, PETS & GRADUATION
-  // ══════════════════════════════════════════════════════════════════════
-
-  "zone-23": {
-    label: 'Growing Plants', color: '#0EA5E9', glow: 'rgba(14,165,233,0.22)',
-    visual: {
-      type: 'find',
-      title: 'Home Garden Caretaker 🌱',
-      instruction: 'Look at the plants on your balcony! Tap the 2 Droopy Yellow Plants that need water right now.',
-      hint: 'Tap the 2 orange/yellow thirsty plants!',
-      grid: [
-        { id: 'p1', icon: 'Sprout', label: 'Happy Green Plant 🌱', color: '#16A34A', isTarget: false },
-        { id: 'p2', icon: 'Sprout', label: 'Thirsty Plant 🥀',     color: '#D97706', isTarget: true },
-        { id: 'p3', icon: 'Sprout', label: 'Happy Green Plant 🌱', color: '#16A34A', isTarget: false },
-        { id: 'p4', icon: 'Sprout', label: 'Thirsty Plant 🥀',     color: '#D97706', isTarget: true }
+        it('s1', 'ShieldCheck', 'Security guard in uniform', 'safe', 'good'), it('s2', 'Users', 'Worker at a shop counter', 'safe', 'good'),
+        it('s3', 'Heart', 'A parent with children', 'safe', 'good'), it('u1', 'Candy', 'Stranger offering sweets to follow', 'unsafe', 'bad'),
+        it('u2', 'Car', 'Stranger offering a ride', 'unsafe', 'bad'), it('u3', 'Lock', 'Someone who says "keep this a secret"', 'unsafe', 'bad'),
       ],
-      targetCount: 2
     },
     logic: {
-      type: 'condition',
-      title: 'Plant Care Rules 🪴',
-      instruction: 'Connect the garden clues to the right plant-care action!',
-      hint: 'Soil is Dry ➔ Give Water · Leaves Need Light ➔ Put by Sunny Window',
-      rules: [
-        { id: 'r1', ifLabel: 'IF Pot Soil Feels Dry 🏜️', ifIcon: 'Droplet', thenLabel: 'Give Fresh Water 🚿',      thenIcon: 'Droplets' },
-        { id: 'r2', ifLabel: 'IF Plant Needs Energy 🌿', ifIcon: 'Sprout',  thenLabel: 'Place by Sunny Window ☀️', thenIcon: 'Sun' }
-      ]
-    }
-  },
-
-  "zone-24": {
-    label: 'Kindness to Animals', color: '#EC4899', glow: 'rgba(236,72,153,0.22)',
-    visual: {
-      type: 'select',
-      title: 'Grand Finale: Caring for Pets & Animals 🐾',
-      instruction: 'You see a thirsty kitten or bird on a hot summer day! Pick the kindest, safest action.',
+      type: 'select', title: 'What Is My First Step? 🧭',
+      instruction: 'You cannot see your family in a busy mall. What do you do first?',
+      hint: 'Staying calm and staying in a safe place comes first.',
+      why: 'Stay calm, stay inside, and ask a worker in uniform. Try to learn your parent\'s phone number by heart.',
+      requiredCount: 1, correctIds: ['calm'],
       items: [
-        { id: 'chase', icon: 'Angry',  label: 'Chase and scare the animal away' },
-        { id: 'care',  icon: 'Heart',  label: 'Put a bowl of clean water & tell an adult 🥣❤️' }
+        opt('calm', 'ShieldCheck', 'Stay calm, stay inside, and ask a worker in uniform for help'),
+        opt('run', 'Footprints', 'Run outside to look for them'),
+        opt('leave', 'Car', 'Go with a friendly stranger who offers to help'),
+        opt('hide', 'EyeOff', 'Hide in a corner and wait'),
       ],
-      requiredCount: 1,
-      correctIds: ['care']
+    },
+  },
+
+  // ══════════ LEVEL 8: CURIOSITY & CRITICAL THINKING ══════════
+
+  'zone-15': {
+    visual: {
+      type: 'sort', title: 'Fact or Rumor? 🕵️',
+      instruction: 'Some things are checked facts. Some are rumors. Sort them!',
+      hint: 'Could you check it in a trusted book or with a teacher?',
+      why: 'A fact can be checked. A rumor spreads without proof. Smart kids ask: "Where is the proof?"',
+      bins: [bin('fact', 'CHECKED FACT ✅', '#DCFCE7', '#16A34A'), bin('rumor', 'RUMOR 🤨', '#FEE2E2', '#DC2626')],
+      items: [
+        it('f1', 'Sun', 'The Earth goes around the Sun', 'fact', 'good'), it('f2', 'Sprout', 'Plants need light to grow', 'fact', 'good'),
+        it('f3', 'Droplets', 'Water boils when it gets very hot', 'fact', 'good'), it('r1', 'Zap', 'Eating chalk lets you fly', 'rumor', 'bad'),
+        it('r2', 'Gift', '"Share this to win a free tablet"', 'rumor', 'bad'), it('r3', 'AlertTriangle', 'A shocking video with no source', 'rumor', 'bad'),
+      ],
     },
     logic: {
-      type: 'order',
-      title: 'Grand Finale: The Smart Kid Formula 🏆',
-      instruction: 'Put the 4 pillars of an EDU AI-QUEST Champion in order to unlock your Graduation Trophy!',
-      hint: '1. Be Curious & Learn ➔ 2. Stay Safe Online ➔ 3. Use AI Wisely ➔ 4. Be Kind in Real Life!',
-      targetOrder: ['learn', 'safe', 'ai', 'kind'],
+      type: 'condition', title: 'Fact-Checker Brain 🧠',
+      instruction: 'Connect each message you see to the smartest action.',
+      hint: 'Ask: who said it, and can it be checked?',
+      why: 'Check before you believe or share. Chain messages and shocking claims are often not true.',
+      rules: [
+        rule('r1', 'AlertTriangle', 'A shocking claim with no source 🛸', 'Search', 'Check a trusted source first'),
+        rule('r2', 'BookOpen', 'A lesson from my teacher or school book 📚', 'CheckCircle2', 'Learn it and share it'),
+        rule('r3', 'MessageCircle', '"Forward this to 10 friends or bad luck!" 📨', 'X', 'Do not forward it'),
+      ],
+    },
+  },
+
+  'zone-16': {
+    visual: {
+      type: 'select', title: 'Great Research Habits 🔬',
+      instruction: 'Halfway there! Pick the 3 habits of a smart researcher.',
+      hint: 'A good researcher asks, checks, and uses their own words.',
+      why: 'Good research means asking a question, using trusted sources, and writing in your own words.',
+      requiredCount: 3, correctIds: ['ask', 'trusted', 'own'],
+      items: [
+        opt('ask', 'HelpCircle', 'Start with a clear question'), opt('trusted', 'BookOpen', 'Read trusted books and websites'),
+        opt('own', 'PenTool', 'Write in my own words'), opt('first', 'Search', 'Believe the first thing I see'),
+        opt('paste', 'Copy', 'Copy and paste everything'), opt('guess', 'Dices', 'Guess the answer'),
+      ],
+    },
+    logic: {
+      type: 'order', title: 'A Great School Project 🔗',
+      instruction: 'Put the steps of a school science project in the best order.',
+      hint: 'You cannot write about something before you have learned it.',
+      why: 'Question, research, write, share: scientists and students use the same steps.',
+      targetOrder: ['question', 'read', 'write', 'present'],
       blocks: [
-        { id: 'safe',  icon: 'ShieldCheck', label: '2. Stay Safe',    color: '#8B5CF6', bg: '#DDD6FE' },
-        { id: 'learn', icon: 'BookOpen',    label: '1. Be Curious',   color: '#EC4899', bg: '#FBCFE8' },
-        { id: 'kind',  icon: 'Heart',       label: '4. Be Kind! ❤️',  color: '#16A34A', bg: '#BBF7D0' },
-        { id: 'ai',    icon: 'Cpu',         label: '3. Smart AI Use', color: '#D97706', bg: '#FDE68A' }
-      ]
-    }
-  }
+        blk('write', 'PenTool', 'Write it in my own words', 'pink'), blk('question', 'HelpCircle', 'Ask a question', 'blue'),
+        blk('present', 'Award', 'Share my project', 'green'), blk('read', 'BookOpen', 'Read trusted sources', 'purple'),
+      ],
+    },
+  },
+
+  // ══════════ LEVEL 9: TAKING CARE OF HOME & PLANET ══════════
+
+  'zone-17': {
+    visual: {
+      type: 'sort', title: 'Recycle, Compost or Trash? ♻️',
+      instruction: 'Put each thing in the right bin.',
+      hint: 'Can it be used again, will it rot into soil, or neither?',
+      why: 'Recycling reuses materials, and compost turns food scraps into soil. Rules differ between places, so check yours.',
+      bins: [bin('recycle', 'RECYCLE ♻️', '#DBEAFE', '#2563EB'), bin('compost', 'COMPOST 🌱', '#DCFCE7', '#16A34A'), bin('trash', 'TRASH 🗑️', '#F3F4F6', '#6B7280')],
+      items: [
+        it('r1', 'Package', 'Plastic bottle', 'recycle', 'blue'), it('r2', 'FileText', 'Old newspaper', 'recycle', 'blue'),
+        it('c1', 'Banana', 'Banana peel', 'compost', 'good'), it('c2', 'Apple', 'Apple core', 'compost', 'good'),
+        it('t1', 'Trash2', 'Used tissue', 'trash', 'gray'), it('t2', 'Candy', 'Chip packet', 'trash', 'gray'),
+      ],
+    },
+    logic: {
+      type: 'order', title: 'The Journey of a Bottle ♻️',
+      instruction: 'Put the steps of recycling a plastic bottle in order.',
+      hint: 'It cannot be melted before it is collected and cleaned.',
+      why: 'Recycling turns old bottles into new things, so less waste ends up in nature.',
+      targetOrder: ['bin', 'truck', 'sort', 'new'],
+      blocks: [
+        blk('sort', 'ScanSearch', 'Factory cleans and sorts it', 'amber'), blk('new', 'Sparkles', 'It becomes something new', 'green'),
+        blk('bin', 'Trash2', 'I put it in the recycling bin', 'blue'), blk('truck', 'Truck', 'A truck collects it', 'purple'),
+      ],
+    },
+  },
+
+  'zone-18': {
+    visual: {
+      type: 'find', title: 'Energy and Water Wasters 💡💧',
+      instruction: 'Before leaving home, find the 2 things that waste water or electricity.',
+      hint: 'One is running, and one is on for nobody.',
+      why: 'Small habits add up. Turning off taps and lights saves money and protects the planet.',
+      targetCount: 2,
+      grid: [
+        cell('plant', 'Sprout', 'Indoor plant 🪴', false, '#B45309'), cell('tap', 'Droplets', 'Tap running into the sink 🚰', true, '#B45309'),
+        cell('book', 'Book', 'Closed book 📕', false, '#B45309'), cell('chair', 'Armchair', 'Tidy chair 🪑', false, '#B45309'),
+        cell('light', 'Lightbulb', 'Light on in an empty room 💡', true, '#B45309'), cell('clock', 'Clock', 'Wall clock 🕒', false, '#B45309'),
+      ],
+    },
+    logic: {
+      type: 'condition', title: 'Smart Home Habits 🏠',
+      instruction: 'Connect each situation to the habit that saves energy or water.',
+      hint: 'Ask: is anybody using it right now?',
+      why: 'Using only what you need saves energy and water for everyone.',
+      rules: [
+        rule('r1', 'DoorOpen', 'Nobody is in the room 🚪', 'Power', 'Switch the lights and fan off'),
+        rule('r2', 'Sun', 'It is a bright, sunny day ☀️', 'Sparkles', 'Open the curtains and use daylight'),
+        rule('r3', 'Droplets', 'I am brushing my teeth 🪥', 'Hand', 'Turn the tap off while I brush'),
+      ],
+    },
+  },
+
+  // ══════════ LEVEL 10: APPS, ALGORITHMS & MONEY SMART ══════════
+
+  'zone-19': {
+    visual: {
+      type: 'sort', title: 'Brain Builder or Time Waster? 📺',
+      instruction: 'Apps want you to keep watching. Sort what is worth your time.',
+      hint: 'After watching, do you know or make something new?',
+      why: 'Video apps use AI to pick what keeps you watching. YOU decide when to stop.',
+      bins: [bin('build', 'BRAIN BUILDER 🧠', '#DCFCE7', '#16A34A'), bin('waste', 'TIME WASTER 🌀', '#FEE2E2', '#DC2626')],
+      items: [
+        it('b1', 'FlaskConical', 'Fun science experiment', 'build', 'good'), it('b2', 'Paintbrush', 'How to draw a dragon', 'build', 'good'),
+        it('b3', 'Cpu', 'Learning to code a game', 'build', 'good'), it('w1', 'Repeat', 'Hours of random shorts', 'waste', 'bad'),
+        it('w2', 'Tv', 'Letting the next video autoplay again and again', 'waste', 'bad'), it('w3', 'Flame', 'Clickbait pranks', 'waste', 'bad'),
+      ],
+    },
+    logic: {
+      type: 'match', title: 'What You Click Is What You Get 🔄',
+      instruction: 'The app shows more of what you click. Match each click to what the feed fills with.',
+      hint: 'The algorithm guesses: "You liked that, so you will like more of it."',
+      why: 'A recommendation algorithm learns from your clicks. You can steer it, and you can set a timer to stop.',
+      pairs: [
+        pair('p1', 'Rocket', 'Watch space videos 🚀', 'Globe', 'More planets and rockets'),
+        pair('p2', 'Paintbrush', 'Watch art and crafts 🎨', 'Sparkles', 'More drawing and DIY ideas'),
+        pair('p3', 'Trophy', 'Watch football skills ⚽', 'Medal', 'More sports videos'),
+      ],
+    },
+  },
+
+  'zone-20': {
+    visual: {
+      type: 'select', title: 'Needs, Not Wants 🪙',
+      instruction: 'Ads try to make you buy things. Pick the 3 real NEEDS.',
+      hint: 'A need keeps you healthy, safe or learning.',
+      why: 'Needs keep us healthy, safe and learning. Wants are nice, but they can wait.',
+      requiredCount: 3, correctIds: ['food', 'home', 'books'],
+      items: [
+        opt('food', 'Apple', 'Healthy food and water 🍎'), opt('home', 'Home', 'A safe, warm home 🏠'), opt('books', 'BookOpen', 'School books and shoes 👟'),
+        opt('skin', 'Sparkles', 'A $50 game skin 🎮'), opt('toy', 'ShoppingBag', 'A 10th toy robot 🤖'), opt('case', 'Smartphone', 'A new shiny phone case 📱'),
+      ],
+    },
+    logic: {
+      type: 'select', title: 'My Pocket Money Plan 🐷',
+      instruction: 'You get $10 pocket money. Which plan is the smartest?',
+      hint: 'A good plan has more than one part.',
+      why: 'Saving some for a goal, spending a little and sharing a little builds smart money habits. Never spend real money inside games without a grown-up.',
+      requiredCount: 1, correctIds: ['plan'],
+      items: [
+        opt('plan', 'Coins', 'Save some for a goal, spend a little, share a little'),
+        opt('all', 'ShoppingBag', 'Spend it all today'),
+        opt('gems', 'Gamepad2', 'Buy game gems with it'),
+        opt('hide', 'Lock', 'Hide it and never use it'),
+      ],
+    },
+  },
+
+  // ══════════ LEVEL 11: ONLINE SAFETY & PRIVACY ══════════
+
+  'zone-21': {
+    visual: {
+      type: 'find', title: 'Spot the Game Traps! 🎮🕵️',
+      instruction: 'Scammers hide in games and chats. Tap the 2 traps.',
+      hint: 'Scams offer things that sound too good, or ask for private things.',
+      why: 'Free coins and requests for photos or passwords are classic traps. Block, do not click, and tell a grown-up.',
+      targetCount: 2,
+      grid: [
+        cell('f1', 'Gift', '"FREE 10,000 coins!" link 🎁', true, '#2563EB'), cell('r1', 'Users', 'Invite from a school friend', false, '#2563EB'),
+        cell('f2', 'Camera', 'Stranger asks for your photo 📸', true, '#2563EB'), cell('r2', 'BookOpen', 'Official school portal', false, '#2563EB'),
+        cell('r3', 'ShieldCheck', 'Game update from the official store', false, '#2563EB'), cell('r4', 'Home', 'Parent-approved purchase', false, '#2563EB'),
+      ],
+    },
+    logic: {
+      type: 'condition', title: 'Online Safety Rules 🛡️',
+      instruction: 'Connect each online situation to the safest action.',
+      hint: 'When unsure: do not click, do not answer, tell a grown-up.',
+      why: 'Never share private details with strangers, never click suspicious links, and always tell a trusted adult.',
+      rules: [
+        rule('r1', 'AlertTriangle', 'A stranger asks where you live ⚠️', 'ShieldAlert', 'Block them and tell a grown-up'),
+        rule('r2', 'Gift', 'A pop-up says "You won free coins!" 🎁', 'X', 'Do not click. Close it'),
+        rule('r3', 'Users', 'A real school friend invites you to play 🤝', 'Gamepad2', 'Fine to play together'),
+      ],
+    },
+  },
+
+  'zone-22': {
+    visual: {
+      type: 'sort', title: 'Private or OK to Share? 🔐',
+      instruction: 'Online, some things must stay private. Sort them!',
+      hint: 'Could a stranger use it to find or trick you?',
+      why: 'Your address, phone number and passwords are private. Favorite colors and snacks are safe to share.',
+      bins: [bin('private', 'KEEP PRIVATE 🔒', '#FEE2E2', '#DC2626'), bin('ok', 'OK TO SHARE 😊', '#DCFCE7', '#16A34A')],
+      items: [
+        it('p1', 'Home', 'My home address', 'private', 'bad'), it('p2', 'KeyRound', 'My password', 'private', 'bad'),
+        it('p3', 'Smartphone', 'My phone number', 'private', 'bad'), it('o1', 'Palette', 'My favorite color', 'ok', 'good'),
+        it('o2', 'Pizza', 'My favorite food', 'ok', 'good'), it('o3', 'Tv', 'My favorite cartoon', 'ok', 'good'),
+      ],
+    },
+    logic: {
+      type: 'select', title: 'Which Password Is Strongest? 🔑',
+      instruction: 'Pick the password that is the hardest to guess.',
+      hint: 'Long and unusual beats short and guessable.',
+      why: 'Long passwords made of random words are hard to guess. Share passwords only with your parents.',
+      requiredCount: 1, correctIds: ['long'],
+      items: [
+        opt('123', 'Lock', '123456'),
+        opt('name', 'User', 'emma2015 (name and birth year)'),
+        opt('long', 'KeyRound', 'BlueTiger-Eats-Pizza-77'),
+        opt('qwerty', 'Keyboard', 'qwerty'),
+      ],
+    },
+  },
+
+  // ══════════ LEVEL 12: PLANTS, PETS & GRADUATION ══════════
+
+  'zone-23': {
+    visual: {
+      type: 'select', title: 'What Do Plants Need? 🌱',
+      instruction: 'Pick the 3 things a plant needs to grow.',
+      hint: 'Think of what you would put in a flower pot.',
+      why: 'Plants need sunlight, water and good soil. Fizzy drinks and darkness do not help them grow.',
+      requiredCount: 3, correctIds: ['sun', 'water', 'soil'],
+      items: [
+        opt('sun', 'Sun', 'Sunlight ☀️'), opt('water', 'Droplets', 'Water 💧'), opt('soil', 'Mountain', 'Healthy soil 🌍'),
+        opt('soda', 'CupSoda', 'Fizzy drink 🥤'), opt('dark', 'Moon', 'Total darkness 🌑'), opt('candy', 'Candy', 'Candy 🍬'),
+      ],
+    },
+    logic: {
+      type: 'condition', title: 'Plant Care Rules 🪴',
+      instruction: 'Connect each clue to the right plant care.',
+      hint: 'Look at what the plant is telling you.',
+      why: 'Plants give clues. Dry soil means water, weak leaves need light, and rain already waters the garden.',
+      rules: [
+        rule('r1', 'Droplet', 'The soil feels dry 🏜️', 'Droplets', 'Give it some water'),
+        rule('r2', 'Sprout', 'The plant is pale and leaning 🌿', 'Sun', 'Move it near a sunny window'),
+        rule('r3', 'Cloud', 'It is already raining on the garden 🌧️', 'Hand', 'No need to water it'),
+      ],
+    },
+  },
+
+  'zone-24': {
+    visual: {
+      type: 'sort', title: 'Kind to Animals 🐾',
+      instruction: 'Animals feel too. Sort the kind actions and the unkind ones.',
+      hint: 'Would the animal feel safe and cared for?',
+      why: 'Animals need food, water, safety and gentle hands. If an animal is hurt, tell an adult instead of handling it yourself.',
+      bins: BINS_GOOD_BAD('KIND ❤️', 'NOT KIND 🚫'),
+      items: [
+        it('k1', 'Droplets', 'Fresh water for a thirsty bird', 'good', 'good'), it('k2', 'Users', 'Telling an adult about a hurt animal', 'good', 'good'),
+        it('k3', 'Heart', 'Feeding a pet the right food', 'good', 'good'), it('u1', 'Angry', 'Pulling a cat\'s tail', 'bad', 'bad'),
+        it('u2', 'Footprints', 'Chasing birds to scare them', 'bad', 'bad'), it('u3', 'Car', 'Leaving a dog in a hot car', 'bad', 'bad'),
+      ],
+    },
+    logic: {
+      type: 'match', title: 'Graduation: My Quest Superpowers 🎓',
+      instruction: 'You made it! Match each superpower to what it means.',
+      hint: 'Remember what you learned in the zones.',
+      why: 'Be curious, stay safe, use AI wisely and be kind. You now know how to do all four!',
+      pairs: [
+        pair('p1', 'BookOpen', 'Be curious 🔍', 'HelpCircle', 'Ask questions and keep learning'),
+        pair('p2', 'ShieldCheck', 'Stay safe online 🛡️', 'KeyRound', 'Keep passwords and private details secret'),
+        pair('p3', 'Cpu', 'Use AI wisely 🤖', 'Lightbulb', 'Let it teach me, not do it for me'),
+        pair('p4', 'Heart', 'Be kind ❤️', 'Users', 'Help people and animals'),
+      ],
+    },
+  },
 };
 
-// Optional conversation starters for the AI Buddy hub, shown after a zone is finished.
-// Written in the child's voice because the hub sends them as the child's first message.
+// Optional conversation starters for the AI Buddy hub (written in the child's voice).
 export const BUDDY_STARTERS = {
   'zone-1':  'How does AI help me every day?',
   'zone-2':  'Why does keeping things organized help?',
@@ -792,9 +734,6 @@ export const BUDDY_STARTERS = {
   'zone-23': 'What do plants need to grow?',
   'zone-24': 'How do I take care of a pet that looks sick?',
 };
-for (const [id, s] of Object.entries(BUDDY_STARTERS)) {
-  if (ZONE_CURRICULUM[id]) ZONE_CURRICULUM[id].buddyStarter = s;
-}
 
 export const ZONES_LIST = [
   { id: 'zone-1',  order: 1,  label: 'Smart vs. Normal',    sublabel: 'Tech Around Me',       color: '#3B82F6', glow: 'rgba(59,130,246,0.28)', side: 'left' },
@@ -812,16 +751,22 @@ export const ZONES_LIST = [
   { id: 'zone-13', order: 13, label: 'Inside My Tablet',    sublabel: 'Apps vs. Hardware',    color: '#0EA5E9', glow: 'rgba(14,165,233,0.28)', side: 'left' },
   { id: 'zone-14', order: 14, label: 'Maps & Directions',   sublabel: 'Staying Safe Outside', color: '#EC4899', glow: 'rgba(236,72,153,0.28)', side: 'right' },
   { id: 'zone-15', order: 15, label: 'Fact vs. Rumor',      sublabel: 'Critical Thinking',    color: '#10B981', glow: 'rgba(16,185,129,0.28)', side: 'left' },
-  { id: 'zone-16', order: 16, label: 'Smart Researcher',    sublabel: 'Mid-Journey Quiz',     color: '#06B6D4', glow: 'rgba(6,182,212,0.28)',  side: 'right' },
+  { id: 'zone-16', order: 16, label: 'Smart Researcher',    sublabel: 'Mid-Journey Quest',    color: '#06B6D4', glow: 'rgba(6,182,212,0.28)',  side: 'right' },
   { id: 'zone-17', order: 17, label: 'Zero-Waste Home',     sublabel: 'Recycling & Compost',  color: '#F59E0B', glow: 'rgba(245,158,11,0.28)', side: 'left' },
   { id: 'zone-18', order: 18, label: 'Energy & Water Saver',sublabel: 'Smart Home Habits',    color: '#EF4444', glow: 'rgba(239,68,68,0.28)',  side: 'right' },
   { id: 'zone-19', order: 19, label: 'How Apps Hook Us',    sublabel: 'Outsmart Algorithms',  color: '#6366F1', glow: 'rgba(99,102,241,0.28)', side: 'left' },
   { id: 'zone-20', order: 20, label: 'Needs vs. Wants',     sublabel: 'Smart Pocket Money',   color: '#14B8A6', glow: 'rgba(20,184,166,0.28)', side: 'right' },
   { id: 'zone-21', order: 21, label: 'Game Scam Detector',  sublabel: 'Avoid Online Traps',   color: '#3B82F6', glow: 'rgba(59,130,246,0.28)', side: 'left' },
   { id: 'zone-22', order: 22, label: 'Password & Privacy',  sublabel: 'Protect Your Secrets', color: '#8B5CF6', glow: 'rgba(139,92,246,0.28)', side: 'right' },
-  { id: 'zone-23', order: 23, label: 'Growing Plants',      sublabel: 'Nature & Gardening',   color: '#0EA5E9', glow: 'rgba(14,165,243,0.28)', side: 'left' },
+  { id: 'zone-23', order: 23, label: 'Growing Plants',      sublabel: 'Nature & Gardening',   color: '#0EA5E9', glow: 'rgba(14,165,233,0.28)', side: 'left' },
   { id: 'zone-24', order: 24, label: 'Kindness to Animals', sublabel: 'Grand Finale',         color: '#EC4899', glow: 'rgba(236,72,153,0.28)', side: 'right' },
 ];
+
+// One source of truth for name/colour: ZONES_LIST (fixes label mismatch between map and mission page),
+// plus the optional Buddy starter for each zone.
+for (const z of ZONES_LIST) {
+  Object.assign(ZONE_CURRICULUM[z.id], { label: z.label, sublabel: z.sublabel, color: z.color, glow: z.glow, buddyStarter: BUDDY_STARTERS[z.id] || null });
+}
 
 export const zoneComplete = (id, done) => TASK_TYPES.every(t => done.includes(`${id}_${t.id}`));
 export const zoneUnlocked = (zone, done) => {

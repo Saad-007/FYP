@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import * as Icons from 'lucide-react'
 import { Sparkles, Trash2, Loader2, Target, SlidersHorizontal, CheckCircle2, RefreshCw } from 'lucide-react'
+import { useTaskTelemetry } from '../../../utils/useTaskTelemetry'
+import TaskHint from './TaskHint'
 
 const DynamicIcon = ({ name, size = 20, color = 'currentColor', ...props }) => {
   const IconComponent = Icons[name] || Icons.HelpCircle
@@ -17,6 +19,7 @@ const PALETTE_COLORS = ['#09090B', '#EF4444', '#0EA5E9', '#10B981', '#D946EF', '
 
 export default function VisualTask({ zone, data, onComplete }) {
   const taskMode = data?.type || 'sort'
+  const telemetry = useTaskTelemetry(data)
 
   // ── SORT STATE ──
   const [activeBin, setActiveBin] = useState(data?.bins?.[0]?.id)
@@ -94,6 +97,7 @@ export default function VisualTask({ zone, data, onComplete }) {
   }
 
   const handleCheckSort = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     if (unassigned.length > 0) {
       setErrorMsg("Hint: Tap all items below to put them into the folders above first! 🌟")
       setTimeout(() => setErrorMsg(null), 2200)
@@ -107,8 +111,10 @@ export default function VisualTask({ zone, data, onComplete }) {
     if (isCorrect) {
       setSuccess(true)
       setErrorMsg("Awesome Sorting! 🎯")
-      setTimeout(() => onComplete(), 1000)
+      const metrics = telemetry.finish()
+      setTimeout(() => onComplete(metrics), 1000)
     } else {
+      telemetry.addWrong(2000)
       setErrorMsg("Oops! Some items are in the wrong box. Let's try again! 🧐")
       setTimeout(() => {
         setUnassigned(data.items)
@@ -121,7 +127,7 @@ export default function VisualTask({ zone, data, onComplete }) {
 
   // ── FIND LOGIC ──
   const handleFindTap = (item) => {
-    if (success || foundIds.includes(item.id)) return
+    if (telemetry.isDone() || foundIds.includes(item.id) || wrongTapId === item.id) return
     if (item.isTarget) {
       const next = [...foundIds, item.id]
       setFoundIds(next)
@@ -129,9 +135,11 @@ export default function VisualTask({ zone, data, onComplete }) {
       if (next.length >= (data.targetCount || 1)) {
         setSuccess(true)
         setErrorMsg("You found them all! 🎉")
-        setTimeout(() => onComplete(), 1000)
+        const metrics = telemetry.finish()
+        setTimeout(() => onComplete(metrics), 1000)
       }
     } else {
+      telemetry.addWrong()
       setWrongTapId(item.id)
       setErrorMsg(`Not ${item.label || 'that one'} — keep looking! 🔍`)
       setTimeout(() => { setWrongTapId(null); setErrorMsg(null) }, 1100)
@@ -154,6 +162,7 @@ export default function VisualTask({ zone, data, onComplete }) {
   }
 
   const handleCheckSelect = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     const requiredCount = data.requiredCount || 1
     if (selectedIds.length < requiredCount) {
       setErrorMsg(`Tap ${requiredCount} item${requiredCount > 1 ? 's' : ''} first! ✨`)
@@ -166,6 +175,7 @@ export default function VisualTask({ zone, data, onComplete }) {
       const selectedSet = new Set(selectedIds)
       const isCorrect = correctSet.size === selectedSet.size && [...correctSet].every(id => selectedSet.has(id))
       if (!isCorrect) {
+        telemetry.addWrong(2000)
         setErrorMsg("Hmm, one of those doesn't belong! Try again! 🧐")
         setTimeout(() => { setSelectedIds([]); setErrorMsg(null) }, 2000)
         return
@@ -174,11 +184,13 @@ export default function VisualTask({ zone, data, onComplete }) {
 
     setSuccess(true)
     setErrorMsg('Superb Choice! ✨')
-    setTimeout(() => onComplete(), 1000)
+    const metrics = telemetry.finish()
+    setTimeout(() => onComplete(metrics), 1000)
   }
 
   // ── SLIDER LOGIC ──
   const handleCheckSlider = () => {
+    if (telemetry.isDone() || telemetry.isLocked()) return
     const target = data.target ?? 100
     const isPass = data.exactTarget
       ? Math.abs(sliderValue - target) <= (data.step || 5)
@@ -187,8 +199,10 @@ export default function VisualTask({ zone, data, onComplete }) {
     if (isPass) {
       setSuccess(true)
       setErrorMsg('Target Reached! 🎯')
-      setTimeout(() => onComplete(), 1000)
+      const metrics = telemetry.finish()
+      setTimeout(() => onComplete(metrics), 1000)
     } else {
+      telemetry.addWrong(1800)
       setErrorMsg(`Slide the bar to ${target}${data.unit ? ` ${data.unit}` : ''}! 🎯`)
       setTimeout(() => setErrorMsg(null), 1800)
     }
@@ -257,7 +271,7 @@ export default function VisualTask({ zone, data, onComplete }) {
   }
 
   const handleCheckDraw = async () => {
-    if (!canvasRef.current) return
+    if (!canvasRef.current || telemetry.isDone()) return
     if (!hasDrawnStrokes) {
       setErrorMsg(`Please draw a ${currentDrawTask?.name || 'shape'} on the canvas first! ✏️`)
       return
@@ -286,8 +300,10 @@ export default function VisualTask({ zone, data, onComplete }) {
       if (resData.isCorrect || resData.score >= 55) {
         setSuccess(true)
         setErrorMsg(`AI Recognized your ${currentDrawTask?.name}! 🎉`)
-        setTimeout(() => onComplete(), 1300)
+        const metrics = telemetry.finish()
+        setTimeout(() => onComplete(metrics), 1300)
       } else {
+        telemetry.addWrong()
         setErrorMsg(`AI says: ${resData.feedback || 'Make it bigger and clearer!'} 🎨`)
       }
     } catch (error) {
@@ -295,7 +311,8 @@ export default function VisualTask({ zone, data, onComplete }) {
       setIsEvaluating(false)
       setErrorMsg("Server offline — Auto-passing your cool drawing for demo! 🎨✨")
       setSuccess(true)
-      setTimeout(() => onComplete(), 1500)
+      const metrics = telemetry.finish({ unrated: true }) // AI never judged it
+      setTimeout(() => onComplete(metrics), 1500)
     }
   }
 
@@ -544,6 +561,12 @@ export default function VisualTask({ zone, data, onComplete }) {
       {/* ── Instruction / Hint Banner ── */}
       <div style={{ background: '#FFFBEB', padding: '12px 16px', borderRadius: 14, textAlign: 'center', marginBottom: 16, boxShadow: '0 4px 10px rgba(0,0,0,0.06)', color: errorMsg ? '#DC2626' : '#1F2937', fontWeight: 800, fontSize: 13 }}>
         {errorMsg || (taskMode === 'draw' ? `Draw a big, clear ${currentDrawTask?.name} ${currentDrawTask?.emoji} in the box above!` : (data?.instruction || data?.hint || 'Complete the challenge!'))}
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ background: '#FFFBEB', borderRadius: 14, width: 'fit-content', maxWidth: '100%', margin: '0 auto', padding: data?.hint && !data?.hideHint ? 6 : 0 }}>
+          <TaskHint data={data} onUse={telemetry.addHint} />
+        </div>
       </div>
 
       {taskMode !== 'find' && (

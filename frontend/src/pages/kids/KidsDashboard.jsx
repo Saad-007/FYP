@@ -1,5 +1,5 @@
 /**
- * KidsDashboard.jsx — v3 "Living Environment" (Light Theme & Shop Included)
+ * KidsDashboard.jsx — v4 (24 zones, 2-task flow, AI Buddy entry)
  * Route: /kids/dashboard
  */
 
@@ -13,20 +13,19 @@ import * as Icons from 'lucide-react'
 import AIMascot from '../../components/kids/Shared/AIMascot'
 import LivingMapBackground, { EnergyPulse, XPPopup } from '../../components/kids/Dashboard/LivingMapBackground'
 import KidsShop from '../../components/kids/Dashboard/KidsShop'
-import { ZONES_LIST, TASK_TYPES, ZONE_XP, XP_PER_LEVEL, zoneComplete, zoneUnlocked } from '../../data/kids/zoneData'
+import BuddyHeroCard from '../../components/kids/Dashboard/BuddyHeroCard'
 import LeaderboardModal from '../../components/kids/Dashboard/LeaderBoardModal'
+import { ZONES_LIST, ZONE_CURRICULUM, TASK_TYPES, ZONE_XP, XP_PER_LEVEL, zoneComplete, zoneUnlocked } from '../../data/kids/zoneData'
 
-// Safe Icon Extractor
 const {
   Bot, Database, GitBranch, Brain, Eye, MessageSquare,
   Palette, Shield, Star, Flame, Navigation,
   Lock, X, Trophy, ChevronRight,
   Sparkles, LogOut, Zap, Map,
-  Rocket, Search, Paintbrush, Mic, Puzzle,
-  Award, Compass, ShieldCheck, Diamond, ShoppingBag 
+  Rocket, Search, Paintbrush, Puzzle,
+  Award, Compass, ShieldCheck, Diamond, ShoppingBag, MessageCircle
 } = Icons
 
-// 🎯 THE FIX: Automatically use whichever Check icon your version supports!
 const CheckCircleIcon = Icons.CheckCircle || Icons.CheckCircle2 || Icons.Check
 
 // ── Icon maps ──────────────────────────────────────────────────────────────────
@@ -50,18 +49,18 @@ const ZONE_BADGE_ICONS = {
   'zone-19': GitBranch, 'zone-20': Bot, 'zone-21': Shield,
   'zone-22': Lock, 'zone-23': Brain, 'zone-24': ShieldCheck || Shield,
 }
-const TASK_ICONS = { visual: Paintbrush, story: Mic, logic: Puzzle }
+const TASK_ICONS = { visual: Paintbrush, logic: Puzzle }
 
-const getZoneDescription = (zoneId) => {
-  return `Get ready for an exciting mission in this zone! Master AI concepts and earn your badges by completing all 3 challenges.`;
-}
+const TOTAL_ZONES = ZONES_LIST.length
+const TASK_COUNT  = TASK_TYPES.length
 
-const TOTAL_ZONES = ZONES_LIST.length;
+const getZoneDescription = () =>
+  'Get ready for an exciting mission in this zone! Finish both challenges to earn your badge.'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MISSION PANEL
 // ─────────────────────────────────────────────────────────────────────────────
-function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }) {
+function MissionPanel({ zone, completedTasks, onClose, onStartTask, onTalkToBuddy, themeColor }) {
   const Icon      = ZONE_ICONS[zone.id] || Bot
   const BadgeIcon = ZONE_BADGE_ICONS[zone.id] || Award
   const allDone   = zoneComplete(zone.id, completedTasks)
@@ -83,7 +82,7 @@ function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }
             <div style={{ fontSize: 12, color: zone.color, fontWeight: 700, marginTop: 2 }}>{zone.sublabel}</div>
           </div>
         </div>
-        <button onClick={onClose} style={{ background: '#F4F4F5', border: 'none', borderRadius: 10, padding: 8, cursor: 'pointer', color: '#71717A', flexShrink: 0 }}>
+        <button onClick={onClose} aria-label="Close" style={{ background: '#F4F4F5', border: 'none', borderRadius: 10, padding: 8, cursor: 'pointer', color: '#71717A', flexShrink: 0 }}>
           <X size={18} />
         </button>
       </div>
@@ -91,10 +90,10 @@ function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }
       <div style={{ marginBottom: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#71717A' }}>Zone Progress</span>
-          <span style={{ fontSize: 12, fontWeight: 800, color: zone.color, fontFamily: "'DM Mono',monospace" }}>{tasksDone}/3</span>
+          <span style={{ fontSize: 12, fontWeight: 800, color: zone.color, fontFamily: "'DM Mono',monospace" }}>{tasksDone}/{TASK_COUNT}</span>
         </div>
         <div style={{ height: 7, background: '#F4F4F5', borderRadius: 99, overflow: 'hidden' }}>
-          <motion.div animate={{ width: `${(tasksDone / 3) * 100}%` }} transition={{ duration: 0.8, ease: 'easeOut' }}
+          <motion.div animate={{ width: `${(tasksDone / TASK_COUNT) * 100}%` }} transition={{ duration: 0.8, ease: 'easeOut' }}
             style={{ height: '100%', borderRadius: 99, background: `linear-gradient(90deg, ${zone.color}, ${themeColor})`, transition: 'background 0.3s' }} />
         </div>
       </div>
@@ -110,7 +109,7 @@ function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }
       <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 13, padding: '11px 15px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
         <Trophy size={19} color="#D97706" />
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 800, color: '#09090B' }}>Complete All 3 Tasks</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#09090B' }}>Complete Both Tasks</div>
           <div style={{ fontSize: 11, color: '#71717A', marginTop: 1 }}>
             Earn badge · {zone.order < TOTAL_ZONES ? `Unlock Zone ${zone.order + 1}` : 'Complete the roadmap!'}
           </div>
@@ -123,7 +122,7 @@ function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }
           const TaskIcon = TASK_ICONS[task.id] || Star
           const done     = completedTasks.includes(`${zone.id}_${task.id}`)
           const locked   = !done && i > 0 && !completedTasks.includes(`${zone.id}_${TASK_TYPES[i - 1].id}`)
-          
+
           return (
             <motion.div key={task.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
               style={{ background: done ? task.bg : '#ffffff', border: `1.5px solid ${done ? task.color + '66' : locked ? '#F4F4F5' : '#E4E4E7'}`, borderRadius: 18, padding: '15px', opacity: locked ? 0.5 : 1, boxShadow: done ? `0 4px 18px ${task.color}18` : '0 2px 8px rgba(0,0,0,0.03)' }}>
@@ -163,6 +162,10 @@ function MissionPanel({ zone, completedTasks, onClose, onStartTask, themeColor }
             <div style={{ fontSize: 13, color: '#78350F', marginTop: 5 }}>
               {zone.order < TOTAL_ZONES ? `Zone ${zone.order + 1} is now unlocked!` : "You've completed the entire roadmap!"}
             </div>
+            <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} onClick={() => onTalkToBuddy(zone.id)}
+              style={{ marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8, background: '#ffffff', color: '#6D28D9', border: '2px solid #DDD6FE', borderRadius: 14, padding: '10px 18px', fontSize: 13, fontWeight: 900, cursor: 'pointer', fontFamily: "'Nunito',sans-serif" }}>
+              <MessageCircle size={16} /> Talk to Buddy about this zone
+            </motion.button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -211,7 +214,7 @@ function ZoneCard({ zone, unlocked, completed, isSelected, completedTasks, onCli
     <motion.div
       initial={{ opacity: 0, x: zone.side === 'left' ? -24 : 24 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: zone.order * 0.06 }}
+      transition={{ delay: Math.min(zone.order, 8) * 0.06 }}
       onClick={onClick}
       whileHover={unlocked ? { scale: 1.03, y: -2 } : {}}
       style={{ width: '100%', maxWidth: 230, background: completed ? `${zone.color}08` : isSelected ? `${zone.color}06` : '#ffffff', border: `2px solid ${completed ? zone.color + '44' : isSelected ? zone.color : unlocked ? '#E4E4E7' : '#F4F4F5'}`, borderRadius: 18, padding: '15px', cursor: unlocked ? 'pointer' : 'default', opacity: unlocked ? 1 : 0.42, boxShadow: isSelected ? `0 8px 26px ${zone.glow}` : completed ? `0 4px 16px ${zone.color}14` : '0 2px 10px rgba(0,0,0,0.04)', transition: 'all 0.25s' }}>
@@ -234,7 +237,7 @@ function ZoneCard({ zone, unlocked, completed, isSelected, completedTasks, onCli
       </div>
       <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
         {TASK_TYPES.map(t => <div key={t.id} style={{ height: 5, flex: 1, borderRadius: 99, background: completedTasks.includes(`${zone.id}_${t.id}`) ? zone.color : unlocked ? '#E4E4E7' : '#F4F4F5', transition: 'background 0.3s' }} />)}
-        <span style={{ fontSize: 9, color: '#A1A1AA', fontWeight: 700, fontFamily: "'DM Mono',monospace", flexShrink: 0 }}>{tasksDone}/3</span>
+        <span style={{ fontSize: 9, color: '#A1A1AA', fontWeight: 700, fontFamily: "'DM Mono',monospace", flexShrink: 0 }}>{tasksDone}/{TASK_COUNT}</span>
       </div>
       {unlocked && !completed && <div style={{ marginTop: 9, display: 'flex', alignItems: 'center', gap: 3, color: zone.color }}><ChevronRight size={12} /><span style={{ fontSize: 10, fontWeight: 800 }}>Tap to open</span></div>}
       {completed && <div style={{ marginTop: 9, display: 'flex', alignItems: 'center', gap: 3, color: '#10b981' }}><CheckCircleIcon size={12} /><span style={{ fontSize: 10, fontWeight: 800 }}>+{ZONE_XP} XP earned</span></div>}
@@ -261,7 +264,7 @@ export default function KidsDashboard() {
   const [xpPops, setXpPops] = useState([])
   const [pulses, setPulses] = useState([])
   const [isShopOpen, setIsShopOpen] = useState(false)
-  const [gems, setGems] = useState(5000)
+  const [gems, setGems] = useState(250)
   const [ownedItems, setOwnedItems] = useState([])
   const [activeFrame, setActiveFrame] = useState(null)
   const [activeTheme, setActiveTheme] = useState(null)
@@ -274,7 +277,7 @@ export default function KidsDashboard() {
   const completedZonesCount = ZONES_LIST.filter(z => zoneComplete(z.id, completedTasks)).length
 
   const themeColor = activeTheme ? activeTheme.color : '#3B82F6'
-  const isHotStreak = streak >= 3;
+  const isHotStreak = streak >= 3
 
   const triggerAria = useCallback((mode, msg = null, ms = 5000) => {
     setAriaMode(mode)
@@ -301,7 +304,7 @@ export default function KidsDashboard() {
       const newOwned = [...ownedItems, item.id]
       setGems(newGems)
       setOwnedItems(newOwned)
-      if(profile) saveShopProgress(newGems, newOwned, activeFrame, activeTheme, profile.id)
+      if (profile) saveShopProgress(newGems, newOwned, activeFrame, activeTheme, profile.id)
       triggerAria('happy', `Awesome! You bought ${item.name}! 💎`, 4000)
     }
   }, [gems, ownedItems, activeFrame, activeTheme, profile, saveShopProgress, triggerAria])
@@ -309,16 +312,9 @@ export default function KidsDashboard() {
   const handleEquipItem = useCallback((item) => {
     let newFrame = activeFrame
     let newTheme = activeTheme
-
-    if (item.type === 'frame') {
-      newFrame = item
-      setActiveFrame(item)
-    } else if (item.type === 'theme') {
-      newTheme = item
-      setActiveTheme(item)
-    }
-    
-    if(profile) saveShopProgress(gems, ownedItems, newFrame, newTheme, profile.id)
+    if (item.type === 'frame') { newFrame = item; setActiveFrame(item) }
+    else if (item.type === 'theme') { newTheme = item; setActiveTheme(item) }
+    if (profile) saveShopProgress(gems, ownedItems, newFrame, newTheme, profile.id)
     triggerAria('idle', `${item.name} equipped! Looking sharp! ✨`, 3000)
   }, [activeFrame, activeTheme, gems, ownedItems, profile, saveShopProgress, triggerAria])
 
@@ -342,9 +338,15 @@ export default function KidsDashboard() {
     setTimeout(() => navigate(`/kids/mission/${zoneId}/${taskId}`), 400)
   }
 
+  // ── AI Buddy entry points ──
+  const openBuddy = useCallback(() => navigate('/kids/buddy'), [navigate])
+  const openBuddyForZone = useCallback((zoneId) => {
+    navigate('/kids/buddy', { state: { starter: ZONE_CURRICULUM[zoneId]?.buddyStarter || null, mode: 'free' } })
+  }, [navigate])
+
   const toggleZone = (zone) => {
     if (!zoneUnlocked(zone, completedTasks)) {
-      triggerAria('alert', `Zone Locked! Complete Zone ${zone.order - 1} first.`, 3000);
+      triggerAria('alert', `Zone Locked! Complete Zone ${zone.order - 1} first.`, 3000)
       return
     }
     if (selectedZone?.id === zone.id) {
@@ -363,13 +365,13 @@ export default function KidsDashboard() {
         if (!session?.user) return navigate('/login')
         const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
         setProfile(data)
-        
+
         const savedProgress = localStorage.getItem(`eduai_progress_${session.user.id}`)
         if (savedProgress) {
           const p = JSON.parse(savedProgress)
           setCompletedTasks(p.completedTasks || [])
           setXp(p.xp || 0)
-          setLevel(p.level || 1)
+          setLevel(Math.floor((p.xp || 0) / XP_PER_LEVEL) + 1) // recomputed: old saves used 1000 XP/level
         }
 
         const savedShop = localStorage.getItem(`eduai_shop_${session.user.id}`)
@@ -388,28 +390,23 @@ export default function KidsDashboard() {
     load()
   }, [navigate, triggerAria])
 
-  const prevCompletedRef = useRef([])
+  // Celebrate only when a zone BECOMES complete (not on first load)
+  const prevCompleteRef = useRef(null)
   useEffect(() => {
-    ZONES_LIST.forEach((zone, idx) => {
-      const justCompleted = zoneComplete(zone.id, completedTasks)
-      const wasCompleted  = ZONES_LIST.every((_, i) =>
-        i !== idx || prevCompletedRef.current.some(t => t.startsWith(zone.id))
-      )
-      if (justCompleted && !wasCompleted) {
-        const nextZone = ZONES_LIST[idx + 1]
-        if (nextZone) {
+    const now = new Set(ZONES_LIST.filter(z => zoneComplete(z.id, completedTasks)).map(z => z.id))
+    if (prevCompleteRef.current) {
+      ZONES_LIST.forEach((zone, idx) => {
+        if (now.has(zone.id) && !prevCompleteRef.current.has(zone.id)) {
+          const nextZone = ZONES_LIST[idx + 1]
           const fromEl = nodeRefs.current[zone.id]
-          const toEl   = nodeRefs.current[nextZone.id]
-          if (fromEl && toEl) {
-            const id = Date.now()
-            setPulses(p => [...p, { id, fromEl, toEl, color: nextZone.color }])
-          }
+          const toEl   = nextZone && nodeRefs.current[nextZone.id]
+          if (fromEl && toEl) setPulses(p => [...p, { id: Date.now(), fromEl, toEl, color: nextZone.color }])
+          triggerAria('happy', `Zone ${zone.order} complete! Incredible!`, 6000)
+          showXPPop(ZONE_XP, '#10b981', window.innerWidth / 2, window.innerHeight / 2 - 50)
         }
-        triggerAria('happy', `Zone ${zone.order} complete! Incredible!`, 6000)
-        showXPPop(ZONE_XP, '#10b981', window.innerWidth / 2, window.innerHeight / 2 - 50)
-      }
-    })
-    prevCompletedRef.current = [...completedTasks]
+      })
+    }
+    prevCompleteRef.current = now
   }, [completedTasks, showXPPop, triggerAria])
 
   if (loading) return (
@@ -453,6 +450,7 @@ export default function KidsDashboard() {
         <XPPopup key={p.id} xp={p.amount} x={p.x} y={p.y} color={p.color} onDone={() => setXpPops(prev => prev.filter(x => x.id !== p.id))} />
       ))}
 
+      {/* ── TOP HUD ── */}
       <div style={{ position: 'sticky', top: 0, zIndex: 50, height: 68, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 22px', background: 'rgba(255,255,255,0.93)', backdropFilter: 'blur(20px)', borderBottom: '1px solid #E4E4E7', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
           <div style={{ width: 34, height: 34, borderRadius: 10, background: themeColor, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background 0.3s' }}>
@@ -486,7 +484,7 @@ export default function KidsDashboard() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 7, padding: '4px 9px' }}>
             <Trophy size={11} color="#10b981" /><span style={{ fontSize: 11, fontWeight: 800, color: '#10b981', fontFamily: "'DM Mono',monospace" }}>{xp}XP</span>
           </div>
-          
+
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: 7, padding: '4px 9px' }}>
             <Diamond size={11} color="#8B5CF6" fill="#8B5CF6" /><span style={{ fontSize: 11, fontWeight: 800, color: '#6D28D9', fontFamily: "'DM Mono',monospace" }}>{gems}</span>
           </div>
@@ -500,21 +498,24 @@ export default function KidsDashboard() {
             style={{ width: 34, height: 34, borderRadius: '50%', background: '#09090B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 14, color: '#fff', cursor: 'pointer', border: activeFrame ? `2.5px solid ${activeFrame.color}` : '2.5px solid transparent', boxShadow: activeFrame ? activeFrame.shadow : 'none', transition: 'all 0.3s' }}>
             {(profile?.username || 'U')[0].toUpperCase()}
           </div>
-          
-          <motion.button whileTap={{ scale: 0.9 }} onClick={handleLogout}
+
+          <motion.button whileTap={{ scale: 0.9 }} onClick={handleLogout} aria-label="Log out"
             style={{ background: '#F4F4F5', border: 'none', borderRadius: 8, padding: 7, cursor: 'pointer', color: '#71717A', display: 'flex' }}>
             <LogOut size={14} />
           </motion.button>
         </div>
       </div>
 
+      {/* ── CONTENT ── */}
       <div style={{ maxWidth: 740, margin: '0 auto', padding: '24px 20px 80px', position: 'relative', zIndex: 10 }}>
 
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
-          style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 100%)', border: '2px solid #4F46E5', borderRadius: 24, padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, boxShadow: '0 12px 30px rgba(49, 46, 129, 0.4)', marginBottom: 32, position: 'relative', overflow: 'hidden' }}
-        >
-          <div style={{ position: 'absolute', top: -50, right: -50, width: 150, height: 150, background: 'radial-gradient(circle, rgba(251,191,36,0.2) 0%, transparent 70%)', filter: 'blur(20px)', pointerEvents: 'none' }} />
+        {/* ── AI BUDDY HERO ── */}
+        <BuddyHeroCard onOpen={openBuddy} />
 
+        {/* ── LEADERBOARD WIDGET ── */}
+        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
+          style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 100%)', border: '2px solid #4F46E5', borderRadius: 24, padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, boxShadow: '0 12px 30px rgba(49, 46, 129, 0.4)', marginBottom: 32, position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: -50, right: -50, width: 150, height: 150, background: 'radial-gradient(circle, rgba(251,191,36,0.2) 0%, transparent 70%)', filter: 'blur(20px)', pointerEvents: 'none' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, zIndex: 1 }}>
             <div style={{ background: 'linear-gradient(135deg, #FBBF24, #D97706)', padding: 12, borderRadius: 16, boxShadow: '0 4px 12px rgba(251,191,36,0.3)' }}>
               <Trophy size={28} color="#ffffff" strokeWidth={2.5} />
@@ -526,14 +527,13 @@ export default function KidsDashboard() {
               </div>
             </div>
           </div>
-
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsLeaderboardOpen(true)} 
-            style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '10px 16px', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)', zIndex: 1 }}
-          >
+          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setIsLeaderboardOpen(true)}
+            style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '10px 16px', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)', zIndex: 1 }}>
             View Ranks <ChevronRight size={16} strokeWidth={3} />
           </motion.button>
         </motion.div>
 
+        {/* Title */}
         <motion.div initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', marginBottom: 36 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 99, padding: '5px 14px', marginBottom: 14 }}>
             <Map size={13} color={themeColor} style={{ transition: 'color 0.3s' }} />
@@ -551,6 +551,7 @@ export default function KidsDashboard() {
 
         <div className="hint-bar">✦ hidden stars &amp; bugs are scattered around — find them for bonus gems! ✦</div>
 
+        {/* Overall progress */}
         <div style={{ background: '#ffffff', border: '1px solid #E4E4E7', borderRadius: 18, padding: '16px 20px', marginBottom: 40, boxShadow: '0 2px 12px rgba(0,0,0,0.02)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#09090B' }}>Overall Roadmap Progress</span>
@@ -560,13 +561,14 @@ export default function KidsDashboard() {
             <motion.div animate={{ width: `${(completedZonesCount / TOTAL_ZONES) * 100}%` }} transition={{ duration: 1.2, ease: 'easeOut', delay: 0.3 }}
               style={{ height: '100%', borderRadius: 99, background: `linear-gradient(90deg, ${themeColor}, #8b5cf6, #ec4899, #f59e0b, #ef4444)`, transition: 'background 0.3s' }} />
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 4 }}>
             {ZONES_LIST.map(z => (
               <div key={z.id} title={z.label} style={{ flex: 1, height: 8, borderRadius: 99, background: zoneComplete(z.id, completedTasks) ? z.color : '#F4F4F5', border: `1px solid ${zoneComplete(z.id, completedTasks) ? z.color : '#E4E4E7'}`, transition: 'background 0.4s' }} />
             ))}
           </div>
         </div>
 
+        {/* ── ZIGZAG MAP ── */}
         <div style={{ position: 'relative' }}>
           <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 3, transform: 'translateX(-50%)', background: `linear-gradient(180deg, ${themeColor}, #8b5cf6, #0ea5e9, #ec4899, #10b981, #06b6d4, #f59e0b, #ef4444)`, opacity: 0.2, borderRadius: 99, pointerEvents: 'none', transition: 'background 0.3s' }} />
 
@@ -611,11 +613,13 @@ export default function KidsDashboard() {
           </div>
         </div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginTop: 52 }}>
+        {/* Bottom stats */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14, marginTop: 52 }}>
           {[
             { label: 'Zones Complete', value: `${completedZonesCount}/${TOTAL_ZONES}`, Icon: Compass, color: themeColor },
-            { label: 'Total XP',       value: `${xp} XP`,                Icon: Star,    color: '#D97706' },
-            { label: 'Day Streak',     value: `${streak} days`,          Icon: Flame,   color: '#ef4444' },
+            { label: 'Total XP',       value: `${xp} XP`,                              Icon: Star,    color: '#D97706' },
+            { label: 'Day Streak',     value: `${streak} days`,                        Icon: Flame,   color: '#ef4444' },
           ].map((s, i) => (
             <div key={i} style={{ background: '#ffffff', border: '1px solid #E4E4E7', borderRadius: 18, padding: '16px', textAlign: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
@@ -628,11 +632,16 @@ export default function KidsDashboard() {
         </motion.div>
       </div>
 
+      {/* ── MISSION PANEL ── */}
       <AnimatePresence>
         {selectedZone && (
           <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { setSelectedZone(null); triggerAria('idle', null, 0) }} style={{ position: 'fixed', inset: 0, background: 'rgba(9,9,11,0.2)', zIndex: 90, backdropFilter: 'blur(3px)' }} />
-            <MissionPanel zone={selectedZone} completedTasks={completedTasks} onClose={() => { setSelectedZone(null); triggerAria('idle', null, 0) }} onStartTask={handleStartTask} themeColor={themeColor} />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => { setSelectedZone(null); triggerAria('idle', null, 0) }}
+              style={{ position: 'fixed', inset: 0, background: 'rgba(9,9,11,0.2)', zIndex: 90, backdropFilter: 'blur(3px)' }} />
+            <MissionPanel zone={selectedZone} completedTasks={completedTasks}
+              onClose={() => { setSelectedZone(null); triggerAria('idle', null, 0) }}
+              onStartTask={handleStartTask} onTalkToBuddy={openBuddyForZone} themeColor={themeColor} />
           </>
         )}
       </AnimatePresence>
