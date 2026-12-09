@@ -3,6 +3,20 @@ import { searchSimilarDocuments } from '../services/aiService.js'
 
 const router = Router()
 
+function cleanPlainText(text = '') {
+  return String(text)
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[a-zA-Z]*\n?|```/g, ''))
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\s+(\d+\.)\s+/g, '\n$1 ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 // POST /api/chat - Main chat endpoint
 router.post('/', async (req, res) => {
   try {
@@ -21,13 +35,14 @@ router.post('/', async (req, res) => {
 
     // Call RAG system
     const result = await searchSimilarDocuments(message)
+    const cleanedReply = cleanPlainText(result.answer)
 
     console.log(`✅ Response generated`)
 
     return res.status(200).json({
       success: true,
       data: {
-        reply: result.answer,
+        reply: cleanedReply,
         sources: result.sources || [],
         timestamp: new Date().toISOString()
       }
@@ -43,3 +58,5 @@ router.post('/', async (req, res) => {
 })
 
 export default router
+
+
